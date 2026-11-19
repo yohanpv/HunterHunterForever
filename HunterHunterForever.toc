@@ -1,0 +1,31 @@
+## Interface: 16001
+## Title: HunterHunter Forever
+## Notes: Pet progression, abilities, ammunition, and wild beast information for WoW Forever.
+## Notes-deDE: Begleiter-, Fähigkeits-, Munitions- und Wildtierinformationen für WoW Forever.
+## Author: HunterHunter
+## Version: 0.1.2
+## IconTexture: Interface\AddOns\HunterHunterForever\Media\HunterHunterLogo
+## Category: Hunter
+## SavedVariablesPerCharacter: HunterHunterForeverDB
+## Dependencies: Blizzard_MapCanvas, Blizzard_WorldMap
+## OptionalDeps: QuestieDB
+
+ForeverCompat.lua
+ForeverUICompat.lua
+ForeverDiagnostics.lua
+WildBeastDatabase.lua
+AbilityLibraryData.lua
+ForeverBeastData.lua
+BeastSpawnData.lua
+ForeverQuestieSpawns.lua
+Localization.lua
+DataBroker.lua
+Ammunition.lua
+AbilityLookup.lua
+AbilityVisualState.lua
+AbilityLibrary.lua
+MapPins.lua
+MapPins.xml
+OnboardingState.lua
+TooltipAbilityParser.lua
+HunterHunter.lua

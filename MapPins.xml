@@ -1,0 +1,17 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Frame name="HunterHunterMapPinTemplate" virtual="true" hidden="true" enableMouse="true" mixin="HunterHunterMapPinMixin">
+        <Size x="10" y="10"/>
+        <Layers>
+            <Layer level="ARTWORK">
+                <Texture parentKey="Texture" file="Interface\AddOns\HunterHunterForever\Media\HunterHunterLogo" setAllPoints="true"/>
+            </Layer>
+            <Layer level="OVERLAY">
+                <Texture parentKey="Border" file="Interface\AddOns\HunterHunterForever\Media\OnboardingRing" alphaMode="ADD">
+                    <Size x="12" y="12"/>
+                    <Anchors><Anchor point="CENTER"/></Anchors>
+                    <Color r="1" g="0.82" b="0" a="1"/>
+                </Texture>
+            </Layer>
+        </Layers>
+    </Frame>
+</Ui>
