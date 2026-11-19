@@ -86,8 +86,8 @@ function HunterHunterAmmunition.Initialize(getSettings, getWarningText, getStack
         local pulse = CreatePulse(warningGlow)
         local display = {
             bagID = bagID,
-            buttonCount = _G[button:GetName() .. "Count"],
-            icon = _G[button:GetName() .. "IconTexture"],
+            buttonCount = _G[button:GetName() .. "Count"] or button.Count,
+            icon = _G[button:GetName() .. "IconTexture"] or button.icon,
             pulse = pulse,
             text = text,
             warningGlow = warningGlow,
@@ -231,7 +231,25 @@ function HunterHunterAmmunition.Initialize(getSettings, getWarningText, getStack
         end
     end
 
-    hooksecurefunc("ContainerFrame_Update", Update)
+    -- WoW Forever : ContainerFrame_Update n'existe plus sur les clients modernes.
+    if type(ContainerFrame_Update) == "function" then
+        hooksecurefunc("ContainerFrame_Update", Update)
+    else
+        local containerFrames = {}
+        if ContainerFrameCombinedBags then table.insert(containerFrames, ContainerFrameCombinedBags) end
+        for frameIndex = 1, (NUM_CONTAINER_FRAMES or 13) do
+            local container = _G["ContainerFrame" .. frameIndex]
+            if container then table.insert(containerFrames, container) end
+        end
+        for _, container in ipairs(containerFrames) do
+            do
+                if type(container.UpdateItems) == "function" then
+                    hooksecurefunc(container, "UpdateItems", Update)
+                end
+                container:HookScript("OnShow", Update)
+            end
+        end
+    end
     local bagnonHooked
     local function HookBagnon()
         if bagnonHooked or not Bagnon or not Bagnon.ContainerItem then return end

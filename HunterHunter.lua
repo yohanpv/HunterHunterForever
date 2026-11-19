@@ -2,11 +2,110 @@ local addonName = ...
 local ADDON_ICON = "Interface\\AddOns\\HunterHunterForever\\Media\\HunterHunterLogo"
 local ONBOARDING_VERSION = 24
 
+-- Client français : traduction des familles vers les noms anglais utilisés par les tables de l'addon.
+local ForeverCompat = {
+    families = {
+        ["Ours"] = "Bear", ["Loup"] = "Wolf", ["Félin"] = "Cat", ["Sanglier"] = "Boar",
+        ["Chauve-souris"] = "Bat", ["Charognard"] = "Carrion Bird", ["Crabe"] = "Crab",
+        ["Crocilisque"] = "Crocolisk", ["Faucon-dragon"] = "Dragonhawk", ["Gorille"] = "Gorilla",
+        ["Hyène"] = "Hyena", ["Chouette"] = "Owl", ["Raptor"] = "Raptor", ["Scorpide"] = "Scorpid",
+        ["Serpent des vents"] = "Wind Serpent", ["Araignée"] = "Spider", ["Haut-trotteur"] = "Tallstrider",
+        ["Tortue"] = "Turtle", ["Raie du Néant"] = "Nether Ray", ["Traqueur dimensionnel"] = "Warp Stalker",
+        ["Ravageur"] = "Ravager", ["Sporoptère"] = "Sporebat", ["Serpent"] = "Serpent",
+        ["Chien du Magma"] = "Core Hound", ["Renard"] = "Fox", ["Oiseau de proie"] = "Bird of Prey",
+    },
+}
+-- WoW Forever : C_PetInfo.GetPetLoyalty renvoie un intitulé, pas forcément un niveau chiffré.
+ForeverCompat.loyaltyLevels = {
+    ["rebellious"] = 1, ["unruly"] = 2, ["submissive"] = 3, ["dependable"] = 4, ["faithful"] = 5, ["best friend"] = 6,
+    ["rebelle"] = 1, ["indiscipliné"] = 2, ["soumis"] = 3, ["fiable"] = 4, ["fidèle"] = 5, ["meilleur ami"] = 6,
+}
+function ForeverCompat.LoyaltyLevel(loyalty)
+    if type(loyalty) ~= "string" then return nil end
+    local level = loyalty:match("(%d+)")
+    if level then return level end
+    local lower = loyalty:lower()
+    for title, value in pairs(ForeverCompat.loyaltyLevels) do
+        if lower:find(title, 1, true) then return tostring(value) end
+    end
+    return nil
+end
+-- Client français : noms des compétences de familier vers les noms anglais utilisés par les tables de l'addon.
+ForeverCompat.abilities = {
+    -- Relevés dans le grimoire du client Forever
+    ["Armure naturelle"] = "Natural Armor", ["Endurance supérieure"] = "Great Stamina",
+    ["Griffe"] = "Claw", ["Grondement"] = "Growl",
+    ["Résistance aux Arcanes"] = "Arcane Resistance", ["Résistance au Feu"] = "Fire Resistance",
+    ["Résistance à la Nature"] = "Nature Resistance", ["Résistance au Givre"] = "Frost Resistance",
+    ["Résistance à l'Ombre"] = "Shadow Resistance",
+    -- Non vérifiés sur Forever
+    ["Morsure"] = "Bite", ["Dérobade"] = "Cower", ["Plongeon"] = "Dive", ["Célérité"] = "Dash",
+    ["Rôder"] = "Prowl", ["Hurlement furieux"] = "Furious Howl", ["Souffle de foudre"] = "Lightning Breath",
+    ["Poison de scorpide"] = "Scorpid Poison", ["Bouclier de carapace"] = "Shell Shield",
+}
+-- Affichage en français : tables inverses (nom anglais -> nom français).
+ForeverCompat.familyNamesFR = {}
+for frenchName, englishName in pairs(ForeverCompat.families) do ForeverCompat.familyNamesFR[englishName] = frenchName end
+ForeverCompat.abilityNamesFR = {}
+for frenchName, englishName in pairs(ForeverCompat.abilities) do ForeverCompat.abilityNamesFR[englishName] = frenchName end
+-- Langue des données de la base (noms de créatures) : seule une version anglaise ou allemande existe.
+function ForeverCompat.DataLanguage(language)
+    return language == "deDE" and "deDE" or "enUS"
+end
+
+-- EllesmereUI : son cadre de familier remplace PetFrame, que l'addon masque.
+ForeverCompat.hookedPetFrames = {}
+function ForeverCompat.GetPetAnchor()
+    local euiPetFrame = _G.EllesmereUIUnitFrames_Pet
+    if euiPetFrame then
+        return euiPetFrame, true
+    end
+    return PetFrame, false
+end
+function ForeverCompat.RefreshPetAnchor(bars, onEnter, onLeave)
+    local anchor, isEUI = ForeverCompat.GetPetAnchor()
+    if not anchor then return end
+    if not ForeverCompat.hookedPetFrames[anchor] then
+        ForeverCompat.hookedPetFrames[anchor] = true
+        anchor:HookScript("OnEnter", onEnter)
+        anchor:HookScript("OnLeave", onLeave)
+        anchor:HookScript("OnMouseDown", onEnter)
+    end
+    if ForeverCompat.currentPetAnchor ~= anchor then
+        ForeverCompat.currentPetAnchor = anchor
+        bars:ClearAllPoints()
+        if isEUI then
+            bars:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
+            bars:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -2)
+        else
+            bars:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 40, 9)
+        end
+        bars:SetFrameStrata(anchor:GetFrameStrata())
+        bars:SetFrameLevel(anchor:GetFrameLevel() + 5)
+    end
+end
+function ForeverCompat.UnitCreatureFamily(unit)
+    local family = UnitCreatureFamily(unit)
+    return family and ForeverCompat.families[family] or family
+end
+
+-- WoW Forever : certaines API de familier peuvent manquer ou echouer selon le client.
+local function SafeCall(fn, ...)
+    if type(fn) ~= "function" then return nil end
+    local ok, a, b, c, d = pcall(fn, ...)
+    if ok then return a, b, c, d end
+    return nil
+end
+
 local function GetLanguage()
     if HunterHunterForeverDB and HunterHunterForeverDB.language then
         return HunterHunterForeverDB.language
     end
-    return GetLocale() == "deDE" and "deDE" or "enUS"
+    local clientLocale = GetLocale()
+    if clientLocale == "deDE" or clientLocale == "frFR" then
+        return clientLocale
+    end
+    return "enUS"
 end
 
 local function L(key)
@@ -29,6 +128,8 @@ local HAPPINESS = {
 local FOOD_KEYS = {
     Meat = "meat", Fish = "fish", Cheese = "cheese", Bread = "bread",
     Fungus = "fungus", Fruit = "fruit", ["Raw Meat"] = "rawMeat", ["Raw Fish"] = "rawFish",
+    Viande = "meat", Poisson = "fish", Fromage = "cheese", Pain = "bread", Champignon = "fungus",
+    ["Viande crue"] = "rawMeat", ["Poisson cru"] = "rawFish",
 }
 
 local function TranslateFoodList(foodList)
@@ -48,7 +149,8 @@ local function TranslateZoneList(zoneList)
     local translated = {}
     for zone in zoneList:gmatch("[^;]+") do
         zone = zone:match("^%s*(.-)%s*$")
-        table.insert(translated, HunterHunterZoneNamesDE[zone] or zone)
+        local zoneNames = GetLanguage() == "frFR" and HunterHunterZoneNamesFR or HunterHunterZoneNamesDE
+        table.insert(translated, (zoneNames and zoneNames[zone]) or zone)
     end
     return table.concat(translated, "; ")
 end
@@ -113,6 +215,10 @@ local ROLE_KEYS = { Schaden = "damageRole", Tank = "tankRole", Universal = "univ
 local function DisplayFamilyName(name)
     if GetLanguage() == "enUS" then
         return FAMILY_NAMES_EN[name] or name
+    end
+    if GetLanguage() == "frFR" then
+        local englishName = FAMILY_NAMES_EN[name] or name
+        return ForeverCompat.familyNamesFR[englishName] or englishName
     end
     return FAMILY_NAMES_DE[name] or name
 end
@@ -318,13 +424,13 @@ local ABILITY_DESCRIPTIONS_EN = {
 }
 
 local function GetAbilityDescription(data)
-    local clientLanguage = GetLocale() == "deDE" and "deDE" or "enUS"
+    local clientLanguage = (GetLocale() == "deDE" or GetLocale() == "frFR") and GetLocale() or "enUS"
     if GetLanguage() == clientLanguage and data.spellID and GetSpellDescription then
         local description = GetSpellDescription(data.spellID)
         if description and description ~= "" then return description end
     end
     local canonical = CanonicalAbilityName(data.name)
-    if GetLanguage() == "enUS" then
+    if GetLanguage() ~= "deDE" then
         return ABILITY_DESCRIPTIONS_EN[canonical]
     end
     return ABILITY_DESCRIPTIONS[data.name] or ABILITY_DESCRIPTIONS[canonical]
@@ -546,6 +652,7 @@ local WILD_ABILITY_NAMES_DE = {
 }
 
 CanonicalAbilityName = function(name)
+    name = name and ForeverCompat.abilities[name] or name
     local normalized = NormalizeAbilityName and NormalizeAbilityName(name) or (name or ""):lower()
     if WILD_ABILITY_KEYS[name] then return WILD_ABILITY_KEYS[name] end
     for canonical, aliases in pairs(ABILITY_ALIASES) do
@@ -565,6 +672,9 @@ local function DisplayAbilityName(name)
     local canonical = CanonicalAbilityName(name)
     if GetLanguage() == "enUS" then
         return canonical
+    end
+    if GetLanguage() == "frFR" then
+        return ForeverCompat.abilityNamesFR[canonical] or canonical
     end
     return WILD_ABILITY_NAMES_DE[canonical] or name
 end
@@ -722,7 +832,7 @@ local function GetPetStorageKey()
     end
 
     local name = UnitName("pet")
-    local family = UnitCreatureFamily("pet")
+    local family = ForeverCompat.UnitCreatureFamily("pet")
     return name and family and (name .. "|" .. family) or nil
 end
 
@@ -731,7 +841,7 @@ local function SaveTamedPetOrigin()
         return
     end
 
-    local family = UnitCreatureFamily("pet")
+    local family = ForeverCompat.UnitCreatureFamily("pet")
     if family ~= pendingTame.family then
         return
     end
@@ -751,11 +861,12 @@ end
 
 local function GetPetClassifications()
     local key = GetPetStorageKey()
-    local origin = key and HunterHunterForeverDB and HunterHunterForeverDB.petOrigins[key]
-    if not origin and HunterHunterForeverDB then
+    local origins = HunterHunterForeverDB and HunterHunterForeverDB.petOrigins
+    local origin = key and origins and origins[key]
+    if not origin and origins then
         local name = UnitName("pet")
-        local family = UnitCreatureFamily("pet")
-        origin = name and family and HunterHunterForeverDB.petOrigins[name .. "|" .. family]
+        local family = ForeverCompat.UnitCreatureFamily("pet")
+        origin = name and family and origins[name .. "|" .. family]
     end
     return UnitClassification("pet") or "normal", origin and origin.classification
 end
@@ -773,7 +884,7 @@ local function CreateBar(parent, height)
     return bar, background
 end
 
-local frame = CreateFrame("Frame", addonName .. "Frame", PetFrame)
+local frame = CreateFrame("Frame", addonName .. "Frame", UIParent)
 frame:SetSize(72, 14)
 frame:SetPoint("TOPLEFT", PetFrame, "BOTTOMLEFT", 40, 9)
 frame:EnableMouse(true)
@@ -801,12 +912,13 @@ local currentDamage
 local currentLoyaltyRate
 local currentLoyalty
 local currentLoyaltyLevel
-local currentXP
-local currentXPMax
+local currentXP = 0
+local currentXPMax = 0
 
 local petInfo = CreateFrame("Frame", addonName .. "PetInfo", UIParent, "BackdropTemplate")
 petInfo:SetSize(500, 539)
 petInfo:SetFrameStrata("FULLSCREEN_DIALOG")
+petInfo:SetClampedToScreen(true)
 petInfo:SetBackdrop({
     bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
     edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -1028,12 +1140,12 @@ pages.abilityLibrary.library = HunterHunterAbilityLibrary.Create(pages.abilityLi
     displayAbilityName = DisplayAbilityName,
     displayFamilyName = DisplayFamilyName,
     translateZoneList = TranslateZoneList,
-    getLanguage = GetLanguage,
+    getLanguage = function() return ForeverCompat.DataLanguage(GetLanguage()) end,
     localize = L,
 })
 pages.abilityLibrary.library:SetBeastClickHandler(function(npcID, source, _, _, _, zone)
     if HunterHunterMapPins.GetPointCount(npcID, zone) == 0 then return end
-    local name = GetLanguage() == "enUS" and source.en or source.name
+    local name = ForeverCompat.DataLanguage(GetLanguage()) == "enUS" and source.en or source.name
     settingsFrame:SetFrameStrata("BACKGROUND")
     local pinCount = HunterHunterMapPins.Show(npcID, zone, name)
     print(string.format(L("mapPinsShown"), pinCount))
@@ -1336,6 +1448,10 @@ languageUI.englishButton = CreateFrame("CheckButton", nil, pages.language, "UICh
 languageUI.englishButton:SetPoint("TOPLEFT", 154, -50)
 languageUI.englishText = pages.language:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 languageUI.englishText:SetPoint("LEFT", languageUI.englishButton, "RIGHT", 2, 0)
+languageUI.frenchButton = CreateFrame("CheckButton", nil, pages.language, "UICheckButtonTemplate")
+languageUI.frenchButton:SetPoint("TOPLEFT", 284, -50)
+languageUI.frenchText = pages.language:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+languageUI.frenchText:SetPoint("LEFT", languageUI.frenchButton, "RIGHT", 2, 0)
 
 local aboutIcon = pages.about:CreateTexture(nil, "ARTWORK")
 aboutIcon:SetSize(72, 72)
@@ -1435,12 +1551,14 @@ local function SetLanguage(language)
     HunterHunterForeverDB.language = language
     languageUI.germanButton:SetChecked(language == "deDE")
     languageUI.englishButton:SetChecked(language == "enUS")
+    languageUI.frenchButton:SetChecked(language == "frFR")
     if RefreshLocalizedUI then RefreshLocalizedUI() end
     if UnitExists("pet") then ShowPetInfo(frame) end
 end
 
 languageUI.germanButton:SetScript("OnClick", function() SetLanguage("deDE") end)
 languageUI.englishButton:SetScript("OnClick", function() SetLanguage("enUS") end)
+languageUI.frenchButton:SetScript("OnClick", function() SetLanguage("frFR") end)
 optionsUI.minimapButton:SetScript("OnClick", function(self) SetMinimapShown(self:GetChecked() and true or false) end)
 optionsUI.RefreshQuiverThresholds = function()
     local shown = not HunterHunterForeverDB or HunterHunterForeverDB.quiverColorWarning ~= false
@@ -1514,6 +1632,7 @@ settingsButton:SetScript("OnClick", function()
     RefreshPetOnboardingPulse()
     languageUI.germanButton:SetChecked(GetLanguage() == "deDE")
     languageUI.englishButton:SetChecked(GetLanguage() == "enUS")
+    languageUI.frenchButton:SetChecked(GetLanguage() == "frFR")
     helpUI:Select("helpPet")
     if not settingsFrame:IsShown() or selectedPage ~= "help" then
         settingsFrame:ClearAllPoints()
@@ -1782,7 +1901,16 @@ infoLoyaltyBarText:SetPoint("CENTER", 0, 0)
 infoLoyaltyBarText:SetTextColor(1, 1, 1)
 
 local function GetFoodText()
-    local foods = { GetPetFoodTypes() }
+    -- WoW Forever : GetPetFoodTypes peut être absente ; on tente la variante C_PetInfo, sans plantage.
+    local getFoodTypes = GetPetFoodTypes or (C_PetInfo and C_PetInfo.GetPetFoodTypes)
+    local foods = {}
+    if type(getFoodTypes) == "function" then
+        local results = { pcall(getFoodTypes) }
+        if results[1] then
+            table.remove(results, 1)
+            foods = type(results[1]) == "table" and results[1] or results
+        end
+    end
     if #foods == 0 then
         return L("unknown")
     end
@@ -1863,7 +1991,7 @@ local function ShowAbilityTooltip(button)
                     table.insert(parts, L("petTrainer"))
                 elseif wildSource and #wildSource > 1 then
                     local sourceBeast = wildSource[2]
-                    local sourceName = GetLanguage() == "enUS" and sourceBeast.en or sourceBeast.name
+                    local sourceName = ForeverCompat.DataLanguage(GetLanguage()) == "enUS" and sourceBeast.en or sourceBeast.name
                     table.insert(parts, sourceName .. " (" .. TranslateZoneList(sourceBeast.zone) .. ")")
                     local additionalSources = (wildSource.total or (#wildSource - 1)) - 1
                     if additionalSources > 0 then
@@ -2023,13 +2151,30 @@ end
 
 local function UpdateAbilities(family)
     local petSpells = {}
-    local numSpells = HasPetSpells() or 0
+    -- WoW Forever : l'API du grimoire est passée sous C_SpellBook ; on garde l'ancienne en repli.
+    local petBank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Pet
+    local useSpellBookAPI = C_SpellBook and C_SpellBook.HasPetSpells and C_SpellBook.GetSpellBookItemInfo and petBank
+    local numSpells = 0
+    if useSpellBookAPI then
+        numSpells = C_SpellBook.HasPetSpells() or 0
+    elseif type(HasPetSpells) == "function" then
+        numSpells = HasPetSpells() or 0
+    end
     for index = 1, numSpells do
-        local name, rank, spellID = GetSpellBookItemName(index, BOOKTYPE_PET)
+        local name, rank, spellID, icon
+        if useSpellBookAPI then
+            local info = C_SpellBook.GetSpellBookItemInfo(index, petBank)
+            if info then
+                name, rank, spellID, icon = info.name, info.subName, info.spellID, info.iconID
+            end
+        elseif type(GetSpellBookItemName) == "function" then
+            name, rank, spellID = GetSpellBookItemName(index, BOOKTYPE_PET)
+            icon = GetSpellBookItemTexture(index, BOOKTYPE_PET)
+        end
         if name then
             table.insert(petSpells, {
                 name = name,
-                icon = GetSpellBookItemTexture(index, BOOKTYPE_PET),
+                icon = icon,
                 rank = GetAbilityRank(name, rank),
                 spellID = spellID,
             })
@@ -2060,9 +2205,9 @@ ShowPetInfo = function(self)
         return
     end
 
-    local family = UnitCreatureFamily("pet")
+    local family = ForeverCompat.UnitCreatureFamily("pet")
     local happiness = HAPPINESS[currentHappiness]
-    local totalTrainingPoints, spentTrainingPoints = GetPetTrainingPoints()
+    local totalTrainingPoints, spentTrainingPoints = SafeCall(GetPetTrainingPoints or (C_PetInfo and C_PetInfo.GetPetTrainingPoints))
     local availableTrainingPoints = totalTrainingPoints and (totalTrainingPoints - (spentTrainingPoints or 0)) or 0
     local loyaltyValue = tonumber(currentLoyaltyLevel) or 0
     local loyaltyDetails = loyaltyValue > 0 and (loyaltyValue .. "/6 - " .. L("loyalty" .. loyaltyValue)) or "-"
@@ -2181,6 +2326,7 @@ frame:SetScript("OnMouseDown", PinPetInfo)
 PetFrame:HookScript("OnEnter", PinPetInfo)
 PetFrame:HookScript("OnLeave", HidePetInfo)
 PetFrame:HookScript("OnMouseDown", PinPetInfo)
+if PetFrame then ForeverCompat.hookedPetFrames[PetFrame] = true end
 
 local function IsCursorInside(region, cursorX, cursorY)
     local left, bottom, width, height = region:GetRect()
@@ -2195,7 +2341,7 @@ petInfo:SetScript("OnUpdate", function(self)
     cursorY = cursorY / scale
 
     if not petInfoPinned
-        and not IsCursorInside(PetFrame, cursorX, cursorY)
+        and not IsCursorInside(ForeverCompat.currentPetAnchor or PetFrame, cursorX, cursorY)
         and not IsCursorInside(frame, cursorX, cursorY)
         and not IsCursorInside(petInfo, cursorX, cursorY) then
         self:Hide()
@@ -2205,6 +2351,7 @@ end)
 local targetInfo = CreateFrame("Frame", addonName .. "TargetInfo", UIParent, "BackdropTemplate")
 targetInfo:SetSize(360, 491)
 targetInfo:SetFrameStrata("DIALOG")
+targetInfo:SetClampedToScreen(true)
 targetInfo:SetBackdrop({
     bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
     edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -2404,6 +2551,22 @@ local scanTooltip = CreateFrame("GameTooltip", addonName .. "TargetScanTooltip",
 scanTooltip:SetOwner(UIParent, "ANCHOR_NONE")
 
 local function TargetHasBeastLore()
+    -- WoW Forever : UnitDebuff n'existe plus, on passe par C_UnitAuras quand il est disponible.
+    if C_UnitAuras and C_UnitAuras.GetDebuffDataByIndex then
+        for index = 1, 40 do
+            local aura = C_UnitAuras.GetDebuffDataByIndex("target", index)
+            if not aura then
+                break
+            end
+            if aura.spellId == 1462 then
+                return true
+            end
+        end
+        return false
+    end
+    if type(UnitDebuff) ~= "function" then
+        return false
+    end
     for index = 1, 40 do
         local name, _, _, _, _, _, _, _, _, spellID = UnitDebuff("target", index)
         if not name then
@@ -2425,12 +2588,13 @@ local function ReadTooltipLines(tooltip)
             local text = line and line:GetText()
             if text and text ~= "" then
                 local lower = text:lower()
-                if lower:find("cannot be tamed", 1, true) or lower:find("nicht gez", 1, true) then
+                if lower:find("cannot be tamed", 1, true) or lower:find("nicht gez", 1, true)
+                    or (lower:find("apprivois", 1, true) and lower:find("ne peut pas", 1, true)) then
                     tameable = false
-                elseif lower:find("tameable", 1, true) or lower:find("z\195\164hmbar", 1, true) or lower:find("zaehmbar", 1, true) then
+                elseif lower:find("apprivois", 1, true) or lower:find("tameable", 1, true) or lower:find("z\195\164hmbar", 1, true) or lower:find("zaehmbar", 1, true) then
                     tameable = true
                 end
-                if index > 2 and not lower:find("level", 1, true) and not lower:find("stufe", 1, true) then
+                if index > 2 and not lower:find("level", 1, true) and not lower:find("stufe", 1, true) and not lower:find("niveau", 1, true) then
                     table.insert(lines, text)
                 end
             end
@@ -2471,7 +2635,7 @@ local function GetTargetTameStatus(hasLore, databaseRecord)
     if not HunterHunterForeverUI.IsBeast(creatureType, creatureTypeID, _G.BEAST) then
         return false, L("notTameable")
     end
-    local family = UnitCreatureFamily("target")
+    local family = ForeverCompat.UnitCreatureFamily("target")
     if targetLevel > UnitLevel("player") then
         if (databaseRecord and databaseRecord.tameable) or (family and FAMILY_ABILITIES[family]) then
             return true, L("tooHigh"), true
@@ -2653,7 +2817,7 @@ end
 local targetModelGUID
 local function ShowTargetInfo()
     local creatureType, creatureTypeID = UnitCreatureType("target")
-    if not UnitExists("target") or not HunterHunterForeverUI.IsBeast(creatureType, creatureTypeID, _G.BEAST) or UnitIsPlayer("target") then
+    if not UnitExists("target") or not HunterHunterForeverUI.IsBeast(creatureType, creatureTypeID, _G.BEAST) or UnitIsPlayer("target") or UnitPlayerControlled("target") then
         targetInfo:Hide()
         return
     end
@@ -2667,10 +2831,10 @@ local function ShowTargetInfo()
     local npcID = GetNPCID("target")
     local databaseRecord = npcID and _G.HunterHunterWildBeasts and _G.HunterHunterWildBeasts[npcID]
     local tameable, reason, levelTooHigh = GetTargetTameStatus(hasLore, databaseRecord)
-    local family = UnitCreatureFamily("target")
+    local family = ForeverCompat.UnitCreatureFamily("target")
     local _, tooltipLines = ReadTargetTooltip()
 
-    local targetDisplayName = databaseRecord and (GetLanguage() == "enUS" and databaseRecord.en or databaseRecord.name) or UnitName("target") or L("beast")
+    local targetDisplayName = GetLanguage() ~= "frFR" and databaseRecord and (GetLanguage() == "enUS" and databaseRecord.en or databaseRecord.name) or UnitName("target") or L("beast")
     targetTitle:SetText(targetDisplayName .. " " .. (UnitLevel("target") or "?") .. " |c" .. classification.color .. "(" .. ClassificationName(classification) .. ")|r")
     local databaseFamily = databaseRecord and databaseRecord.family
     targetValues["Familie"]:SetText(DisplayFamilyName(family or databaseFamily or L("unknown")))
@@ -2913,6 +3077,7 @@ RefreshLocalizedUI = function()
     languageUI.label:SetText(L("language"))
     languageUI.germanText:SetText(L("german"))
     languageUI.englishText:SetText(L("english"))
+    languageUI.frenchText:SetText(L("french"))
     optionsUI.minimapText:SetText(L("minimapIcon"))
     optionsUI.quiverColorText:SetText(L("quiverColorWarning"))
     optionsUI.quiverYellowText:SetText(L("quiverYellowThreshold"))
@@ -2924,6 +3089,7 @@ RefreshLocalizedUI = function()
     optionsUI.petBarsText:SetText(L("petProgressBars"))
     languageUI.germanButton:SetChecked(GetLanguage() == "deDE")
     languageUI.englishButton:SetChecked(GetLanguage() == "enUS")
+    languageUI.frenchButton:SetChecked(GetLanguage() == "frFR")
     optionsUI.quiverColorButton:SetChecked(not HunterHunterForeverDB or HunterHunterForeverDB.quiverColorWarning ~= false)
     optionsUI.quiverYellowInput:SetText((HunterHunterForeverDB and HunterHunterForeverDB.quiverYellowThreshold) or 1000)
     optionsUI.quiverRedInput:SetText((HunterHunterForeverDB and HunterHunterForeverDB.quiverRedThreshold) or 200)
@@ -2954,8 +3120,8 @@ end
 
 local abilityLearningEvents = CreateFrame("Frame")
 local trainingScanElapsed = 0
-abilityLearningEvents:RegisterEvent("CRAFT_SHOW")
-abilityLearningEvents:RegisterEvent("CRAFT_UPDATE")
+pcall(abilityLearningEvents.RegisterEvent, abilityLearningEvents, "CRAFT_SHOW")
+pcall(abilityLearningEvents.RegisterEvent, abilityLearningEvents, "CRAFT_UPDATE")
 abilityLearningEvents:RegisterEvent("CHAT_MSG_SYSTEM")
 abilityLearningEvents:SetScript("OnUpdate", function(_, elapsed)
     trainingScanElapsed = trainingScanElapsed + elapsed
@@ -2978,6 +3144,10 @@ abilityLearningEvents:SetScript("OnEvent", function(_, event, message)
     if not name then
         name, rank = text:match("[Dd]u hast einen neuen Zauber erlernt:%s*(.-)%s*%([Rr]ang%s*(%d+)%)")
     end
+    if not name then
+        name, rank = text:match("[Vv]ous avez appris un nouveau sort%s*:%s*(.-)%s*%([Rr]ang%s*(%d+)%)")
+    end
+    name = name and ForeverCompat.abilities[name] or name
     if not name and (text:lower():find("erlernt", 1, true) or text:lower():find("learned", 1, true)) then
         for abilityName in pairs(ABILITY_MAX_RANKS) do
             if text:lower():find(abilityName:lower(), 1, true) then
@@ -3000,21 +3170,17 @@ UpdateDisplay = function()
         return
     end
 
-    currentHappiness, currentDamage, currentLoyaltyRate = GetPetHappiness()
-    if not currentHappiness then
-        frame:Hide()
-        petInfo:Hide()
-        return
-    end
+    -- WoW Forever : GetPetHappiness peut etre absente, on continue sans l'humeur au lieu de tout masquer.
+    currentHappiness, currentDamage, currentLoyaltyRate = SafeCall(GetPetHappiness)
 
-    currentXP, currentXPMax = GetPetExperience()
+    currentXP, currentXPMax = SafeCall(GetPetExperience)
     currentXP = currentXP or 0
     currentXPMax = currentXPMax or 0
     xpBar:SetMinMaxValues(0, math.max(currentXPMax, 1))
     xpBar:SetValue(currentXP)
 
-    currentLoyalty = GetPetLoyalty()
-    local loyaltyLevel = currentLoyalty and currentLoyalty:match("(%d+)")
+    currentLoyalty = SafeCall(GetPetLoyalty or (C_PetInfo and C_PetInfo.GetPetLoyalty))
+    local loyaltyLevel = ForeverCompat.LoyaltyLevel(currentLoyalty)
     local loyaltyValue = tonumber(loyaltyLevel) or 0
     currentLoyaltyLevel = loyaltyLevel
     loyaltyBar:SetValue(loyaltyValue)
@@ -3022,7 +3188,10 @@ UpdateDisplay = function()
     loyaltyBar:SetStatusBarColor(unpack(loyaltyColor))
     loyaltyText:SetText(loyaltyValue > 0 and (loyaltyValue .. "/6") or "-/6")
 
-    frame:SetShown(not HunterHunterForeverDB or HunterHunterForeverDB.petProgressBars ~= false)
+    ForeverCompat.RefreshPetAnchor(frame, PinPetInfo, HidePetInfo)
+    local petAnchor = ForeverCompat.currentPetAnchor
+    frame:SetShown((not HunterHunterForeverDB or HunterHunterForeverDB.petProgressBars ~= false)
+        and petAnchor ~= nil and petAnchor:IsVisible())
     if petInfo:IsShown() then
         ShowPetInfo(frame)
     end
@@ -3093,7 +3262,14 @@ local function InitializeAddon()
 end
 tameEventFrame:SetScript("OnEvent", function(_, event, unit, castGUID, spellID)
     if event == "ADDON_LOADED" then
-        if unit == addonName then InitializeAddon() end
+        if unit == addonName then
+            -- Les SavedVariables sont chargees apres l'initialisation explicite en fin de fichier :
+            -- on recree les sous-tables qui peuvent manquer dans une sauvegarde incomplete.
+            HunterHunterForeverDB = HunterHunterForeverDB or {}
+            HunterHunterForeverDB.petOrigins = HunterHunterForeverDB.petOrigins or {}
+            HunterHunterForeverDB.hunterPetAbilities = HunterHunterForeverDB.hunterPetAbilities or {}
+            InitializeAddon()
+        end
         return
     end
 
@@ -3102,7 +3278,7 @@ tameEventFrame:SetScript("OnEvent", function(_, event, unit, castGUID, spellID)
             castGUID = castGUID,
             classification = UnitClassification("target") or "normal",
             expires = GetTime() + 30,
-            family = UnitCreatureFamily("target"),
+            family = ForeverCompat.UnitCreatureFamily("target"),
             name = UnitName("target"),
             npcID = GetNPCID("target"),
         }

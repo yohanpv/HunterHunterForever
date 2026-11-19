@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.2-fr1 (version modifiée)
+
+- Compatibilité avec les API du client Forever : `C_PetInfo` (loyauté, points de dressage, nourriture), `C_SpellBook` (grimoire du familier), `C_UnitAuras` (Connaissance des bêtes), sacs sans `ContainerFrame_Update`
+- Événements `CRAFT_SHOW` et `CRAFT_UPDATE` enregistrés sans erreur sur Forever
+- Fiche du familier fonctionnelle sans `GetPetHappiness`
+- Initialisation des SavedVariables corrigée (`petOrigins` manquant)
+- Fiche « bête sauvage » masquée pour les familiers de joueurs
+- Fiches familier et cible contraintes à l'écran
+- Compatibilité EllesmereUI (`EllesmereUIUnitFrames_Pet`)
+- Localisation française complète
+- Détails : `docs/CORRECTIFS_FOREVER_FR.md`
+
 ## 0.1.2
 
 - Forever-Menüinitialisierung und Wildtier-Mouseover korrigiert

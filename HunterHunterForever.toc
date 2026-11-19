@@ -1,9 +1,10 @@
 ## Interface: 16001
 ## Title: HunterHunter Forever
 ## Notes: Pet progression, abilities, ammunition, and wild beast information for WoW Forever.
+## Notes-frFR: Progression du familier, techniques, munitions et bêtes sauvages pour WoW Forever.
 ## Notes-deDE: Begleiter-, Fähigkeits-, Munitions- und Wildtierinformationen für WoW Forever.
 ## Author: HunterHunter
-## Version: 0.1.2
+## Version: 0.1.2-fr1
 ## IconTexture: Interface\AddOns\HunterHunterForever\Media\HunterHunterLogo
 ## Category: Hunter
 ## SavedVariablesPerCharacter: HunterHunterForeverDB

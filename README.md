@@ -1,5 +1,13 @@
 # HunterHunter Forever
 
+> **Version modifiée (0.1.2-fr1).** Ce dépôt contient une version de HunterHunter Forever 0.1.2
+> (© 2026 sleepyheeaad, licence MIT) corrigée pour le client WoW Forever, compatible avec
+> EllesmereUI et traduite en français. Le détail des modifications se trouve dans
+> [`docs/CORRECTIFS_FOREVER_FR.md`](docs/CORRECTIFS_FOREVER_FR.md).
+>
+> Installation : copier le dossier `HunterHunterForever` dans
+> `World of Warcraft/_forever_/Interface/AddOns/`. Le dossier doit garder ce nom exact.
+
 Eigenständiger HunterHunter-Port für **World of Warcraft Forever** (`wowf`, Interface `16001`).
 
 ## Enthalten
