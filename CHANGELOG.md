@@ -10,7 +10,7 @@
 - Fiches familier et cible contraintes à l'écran
 - Compatibilité EllesmereUI (`EllesmereUIUnitFrames_Pet`)
 - Localisation française complète
-- Détails : `docs/CORRECTIFS_FOREVER_FR.md`
+- Détails : `docs/CORRECTIFS_FOREVER_FR.md` (anglais : `docs/FOREVER_FIXES.md`)
 
 ## 0.1.2
 
