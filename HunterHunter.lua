@@ -1126,7 +1126,7 @@ local pageButtons = {}
 local selectedPage = "overview"
 
 local function SelectSettingsPage(pageKey)
-    settingsFrame:SetHeight(pageKey == "abilityLibrary" and 510 or pageKey == "settings" and 560 or 430)
+    settingsFrame:SetHeight(pageKey == "abilityLibrary" and 510 or 430)
     selectedPage = pageKey
     for _, key in ipairs(pageKeys) do
         pages[key]:SetShown(key == pageKey)
@@ -1136,6 +1136,11 @@ local function SelectSettingsPage(pageKey)
             pageButtons[key]:UnlockHighlight()
         end
         pageButtons[key]:GetFontString():SetTextColor(key == pageKey and 1 or 0.85, key == pageKey and 0.82 or 0.85, key == pageKey and 0 or 0.85)
+    end
+    if pageKey == "settings" and settingsFrame.ResizeForSettings then
+        C_Timer.After(0, function()
+            if selectedPage == "settings" then settingsFrame.ResizeForSettings() end
+        end)
     end
     if pageKey == "help" and settingsFrame.ResizeForHelp then
         C_Timer.After(0, function()
@@ -1491,6 +1496,17 @@ optionsUI.trackingKeyButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 optionsUI.trackingKeyHelp = pages.settings:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 optionsUI.trackingKeyHelp:SetPoint("LEFT", optionsUI.trackingKeyButton, "RIGHT", 10, 0)
 
+-- Fit the window to the Options page content (its length depends on the language).
+settingsFrame.ResizeForSettings = function()
+    local frameTop, frameLeft = settingsFrame:GetTop(), settingsFrame:GetLeft()
+    local bottom = optionsUI.trackingKeyButton:GetBottom()
+    if not frameTop or not frameLeft or not bottom then return end
+    settingsFrame:SetHeight(math.max(430, (frameTop - bottom) + 40))
+    local right = math.max(optionsUI.trackingKeyHelp:GetLeft() + optionsUI.trackingKeyHelp:GetStringWidth(),
+        optionsUI.trackingWarningText:GetLeft() + optionsUI.trackingWarningText:GetWidth())
+    settingsFrame:SetWidth(math.max(settingsFrame:GetWidth(), (right - frameLeft) + 40))
+end
+
 local languageUI = {}
 languageUI.label = pages.language:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 languageUI.label:SetPoint("TOPLEFT", 24, -28)
@@ -1567,6 +1583,21 @@ local function OpenAbilityLibrary(abilityName)
 end
 
 minimapLauncher:SetScript("OnClick", function() ToggleSettings("settings") end)
+
+-- Chat commands: /hh or /hunterhunter opens the window on the Options page;
+-- "aide"/"help", "catalogue"/"library" and "langue"/"language" open other pages.
+SLASH_HUNTERHUNTERFOREVER1 = "/hh"
+SLASH_HUNTERHUNTERFOREVER2 = "/hunterhunter"
+SlashCmdList.HUNTERHUNTERFOREVER = function(message)
+    local argument = strtrim((message or ""):lower())
+    local pagesByArgument = {
+        aide = "help", help = "help", hilfe = "help",
+        catalogue = "abilityLibrary", library = "abilityLibrary", bibliothek = "abilityLibrary",
+        langue = "language", language = "language", sprache = "language",
+        apercu = "overview", overview = "overview",
+    }
+    ToggleSettings(pagesByArgument[argument] or "settings")
+end
 minimapLauncher:SetScript("OnDragStart", function(self)
     self:SetScript("OnUpdate", function()
         local centerX, centerY = Minimap:GetCenter()
@@ -1708,6 +1739,11 @@ optionsUI.StopKeyCapture = function()
 end
 optionsUI.trackingKeyButton:SetScript("OnClick", function(self, mouseButton)
     HunterHunterForeverDB = HunterHunterForeverDB or {}
+    -- The mouse button that was just captured as a binding must not start a new capture or clear it.
+    if optionsUI.trackingKeyJustCaptured then
+        optionsUI.trackingKeyJustCaptured = nil
+        return
+    end
     if mouseButton == "RightButton" then
         HunterHunterForeverDB.trackingKey = nil
         if HunterHunterTracking then HunterHunterTracking.ApplyBinding() end
@@ -1727,10 +1763,36 @@ optionsUI.trackingKeyButton:SetScript("OnKeyDown", function(self, key)
     if key == "LSHIFT" or key == "RSHIFT" or key == "LCTRL" or key == "RCTRL" or key == "LALT" or key == "RALT" then
         return
     end
+    optionsUI.SaveTrackingKey(key)
+end)
+optionsUI.SaveTrackingKey = function(key)
     local prefix = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "") .. (IsShiftKeyDown() and "SHIFT-" or "")
+    HunterHunterForeverDB = HunterHunterForeverDB or {}
     HunterHunterForeverDB.trackingKey = prefix .. key
     if HunterHunterTracking then HunterHunterTracking.ApplyBinding() end
     optionsUI.StopKeyCapture()
+end
+-- Mouse buttons and wheel while capturing (over the button). Left and right buttons need a
+-- modifier, since a plain left click starts the capture and a plain right click clears the key.
+optionsUI.trackingMouseKeys = {
+    LeftButton = "BUTTON1", RightButton = "BUTTON2", MiddleButton = "BUTTON3",
+    Button4 = "BUTTON4", Button5 = "BUTTON5",
+}
+optionsUI.trackingKeyButton:HookScript("OnMouseDown", function(self, mouseButton)
+    if not optionsUI.trackingKeyCapturing then return end
+    local key = optionsUI.trackingMouseKeys[mouseButton]
+    if not key then return end
+    local hasModifier = IsAltKeyDown() or IsControlKeyDown() or IsShiftKeyDown()
+    if (mouseButton == "LeftButton" or mouseButton == "RightButton") and not hasModifier then return end
+    if mouseButton == "LeftButton" or mouseButton == "RightButton" then
+        optionsUI.trackingKeyJustCaptured = true
+    end
+    optionsUI.SaveTrackingKey(key)
+end)
+optionsUI.trackingKeyButton:EnableMouseWheel(true)
+optionsUI.trackingKeyButton:SetScript("OnMouseWheel", function(self, delta)
+    if not optionsUI.trackingKeyCapturing then return end
+    optionsUI.SaveTrackingKey(delta > 0 and "MOUSEWHEELUP" or "MOUSEWHEELDOWN")
 end)
 optionsUI.trackingKeyButton:SetScript("OnHide", function()
     if optionsUI.trackingKeyCapturing then optionsUI.StopKeyCapture() end
