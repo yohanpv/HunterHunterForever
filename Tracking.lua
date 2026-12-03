@@ -71,6 +71,14 @@ end
 -- Returns the active tracking spell ID, false if no hunter tracking is active,
 -- or nil if the client does not expose the active tracking.
 function T.GetActiveTrackingSpellID()
+    local result = T.ReadActiveTracking()
+    if result ~= nil then
+        T.lastActiveTracking = result
+    end
+    return result
+end
+
+function T.ReadActiveTracking()
     if C_Minimap and C_Minimap.GetNumTrackingTypes and C_Minimap.GetTrackingInfo then
         for index = 1, C_Minimap.GetNumTrackingTypes() or 0 do
             local first, _, third, _, _, sixth = C_Minimap.GetTrackingInfo(index)
@@ -79,6 +87,9 @@ function T.GetActiveTrackingSpellID()
                 name, active, spellID = first.name, first.active, first.spellID
             else
                 name, active, spellID = first, third, sixth
+            end
+            if HunterHunterForeverUI and HunterHunterForeverUI.IsSecret(active) then
+                return T.lastActiveTracking
             end
             if active then
                 if spellID and T.TRACKING_SPELLS[spellID] then
@@ -109,10 +120,52 @@ function T.GetActiveTrackingSpellID()
 end
 
 -- Returns true or false, or nil if the client does not expose talents.
-function T.HasImprovedTracking()
-    if not (GetNumTalentTabs and GetNumTalents and GetTalentInfo) then
+-- WoW Forever: talents use the modern trait system (C_ClassTalents / C_Traits).
+-- Scans the active talent configuration for Improved Tracking; returns its rank, or nil
+-- if the configuration cannot be read. The result is cached until talents change.
+function T.ScanTraitsForImprovedTracking()
+    if not (C_ClassTalents and C_ClassTalents.GetActiveConfigID and C_Traits and C_Traits.GetConfigInfo
+        and C_Traits.GetTreeNodes and C_Traits.GetNodeInfo and C_Traits.GetEntryInfo and C_Traits.GetDefinitionInfo) then
         return nil
     end
+    local configID = C_ClassTalents.GetActiveConfigID()
+    local configInfo = configID and C_Traits.GetConfigInfo(configID)
+    if not configInfo or not configInfo.treeIDs then
+        return nil
+    end
+    for _, treeID in ipairs(configInfo.treeIDs) do
+        for _, nodeID in ipairs(C_Traits.GetTreeNodes(treeID) or {}) do
+            local node = C_Traits.GetNodeInfo(configID, nodeID)
+            local entryIDs = node and (node.activeEntry and { node.activeEntry.entryID } or node.entryIDs) or {}
+            for _, entryID in ipairs(entryIDs) do
+                local entry = C_Traits.GetEntryInfo(configID, entryID)
+                local definition = entry and entry.definitionID and C_Traits.GetDefinitionInfo(entry.definitionID)
+                local spellID = definition and (definition.spellID or definition.overriddenSpellID)
+                local name = (spellID and T.GetSpellName(spellID)) or (definition and definition.overrideName)
+                if name and T.IMPROVED_TRACKING_NAMES[name] then
+                    T.improvedTrackingSpellID = spellID
+                    return node.activeRank or node.currentRank or node.ranksPurchased or 0
+                end
+            end
+        end
+    end
+    -- The node exists even with no point spent: not finding it means the tree is not loaded yet.
+    return nil
+end
+
+function T.HasImprovedTracking()
+    if not (GetNumTalentTabs and GetNumTalents and GetTalentInfo) then
+        if T.improvedTrackingRank == nil then
+            local ok, rank = pcall(T.ScanTraitsForImprovedTracking)
+            T.improvedTrackingRank = ok and rank or nil
+            T.talentSource = ok and "C_Traits" or ("C_Traits error: " .. tostring(rank))
+        end
+        if T.improvedTrackingRank == nil then
+            return nil
+        end
+        return T.improvedTrackingRank > 0
+    end
+    T.talentSource = "GetTalentInfo"
     for tab = 1, GetNumTalentTabs() or 0 do
         for index = 1, GetNumTalents(tab) or 0 do
             local name, _, _, _, rank = GetTalentInfo(tab, index)
@@ -125,9 +178,25 @@ function T.HasImprovedTracking()
 end
 
 -- Tracking spell matching the unit's creature type, if the player knows it.
-function T.GetWantedSpell(unit)
-    local _, creatureTypeID = UnitCreatureType(unit)
+-- Reads the target's creature type. In combat the value can be secret: fall back to the
+-- value read for the same target before combat (refreshed on every target change).
+function T.ReadTargetType()
+    local _, creatureTypeID = UnitCreatureType("target")
     creatureTypeID = Plain(creatureTypeID)
+    if creatureTypeID then
+        T.targetType = creatureTypeID
+    end
+    return creatureTypeID or T.targetType
+end
+
+function T.GetWantedSpell(unit)
+    local creatureTypeID
+    if unit == "target" then
+        creatureTypeID = T.ReadTargetType()
+    else
+        local _, typeID = UnitCreatureType(unit)
+        creatureTypeID = Plain(typeID)
+    end
     local spellID = creatureTypeID and T.SPELL_BY_TYPE[creatureTypeID]
     if spellID and T.IsKnown(spellID) then
         return spellID
@@ -177,37 +246,75 @@ function T.KeyText(key)
 end
 
 -- Warns once per target and per combat when the active tracking does not match.
-function T.CheckAndWarn()
-    if not (HunterHunterForeverDB and HunterHunterForeverDB.trackingWarning) then return end
-    if not T.inCombat or not T.IsHunter() then return end
-    if T.HasImprovedTracking() ~= true then return end
-    if not Plain(UnitExists("target")) or not Plain(UnitCanAttack("player", "target")) then return end
-    local wanted = T.GetWantedSpell("target")
-    if not wanted then return end
-    local active = T.GetActiveTrackingSpellID()
-    if active == nil or active == wanted then return end
+-- Target state read on target change. In combat these values can be secret, so the last
+-- readable value for the same target is used instead.
+T.target = {}
+function T.ReadTargetState()
+    local state = T.target
+    local exists = Plain(UnitExists("target"))
+    if exists ~= nil then state.exists = exists end
+    local attackable = Plain(UnitCanAttack("player", "target"))
+    if attackable ~= nil then state.attackable = attackable end
     local guid = Plain(UnitGUID("target"))
-    if guid and T.lastWarnedGUID == guid then return end
-    T.lastWarnedGUID = guid
+    if guid ~= nil then state.guid = guid end
+    return state
+end
+
+-- Records why the last check stopped, shown by /hhpistage.
+local function Stop(reason)
+    T.lastCheck = reason
+end
+
+function T.DoCheckAndWarn()
+    if not (HunterHunterForeverDB and HunterHunterForeverDB.trackingWarning) then return Stop("option off") end
+    if not T.inCombat then return Stop("not in combat") end
+    if not T.IsHunter() then return Stop("not a hunter") end
+    if T.HasImprovedTracking() ~= true then return Stop("no Improved Tracking") end
+    local state = T.ReadTargetState()
+    if not state.exists then return Stop("no target") end
+    if not state.attackable then return Stop("target not attackable") end
+    local wanted = T.GetWantedSpell("target")
+    if not wanted then return Stop("no tracking for this creature type") end
+    local active = T.GetActiveTrackingSpellID()
+    if active == nil then return Stop("active tracking unreadable") end
+    if active == wanted then return Stop("tracking already correct") end
+    if state.guid and T.lastWarnedGUID == state.guid then return Stop("already warned for this target") end
+    T.lastWarnedGUID = state.guid
 
     local text = T.localize("trackingWarning"):format(T.GetSpellName(wanted) or "?")
     local keyText = T.KeyText(HunterHunterForeverDB.trackingKey)
     if keyText then
         text = text .. " (" .. T.localize("trackingKeyHint"):format(keyText) .. ")"
     end
+    local shown = false
     if RaidNotice_AddMessage and RaidWarningFrame then
-        RaidNotice_AddMessage(RaidWarningFrame, text, ChatTypeInfo and ChatTypeInfo["RAID_WARNING"] or { r = 1, g = 0.3, b = 0.1 })
-    elseif UIErrorsFrame then
+        shown = pcall(RaidNotice_AddMessage, RaidWarningFrame, text, ChatTypeInfo and ChatTypeInfo["RAID_WARNING"] or { r = 1, g = 0.3, b = 0.1 })
+    end
+    if not shown and UIErrorsFrame then
         UIErrorsFrame:AddMessage(text, 1, 0.3, 0.1)
     end
     pcall(PlaySound, (SOUNDKIT and SOUNDKIT.RAID_WARNING) or 8959)
+    Stop("warning shown")
+end
+
+function T.CheckAndWarn()
+    local ok, err = pcall(T.DoCheckAndWarn)
+    if not ok then
+        T.lastCheck = "error: " .. tostring(err)
+    end
 end
 
 T.events = CreateFrame("Frame")
-for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_TARGET_CHANGED" }) do
-    T.events:RegisterEvent(event)
+for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_TARGET_CHANGED",
+    "TRAIT_CONFIG_UPDATED", "PLAYER_TALENT_UPDATE", "ACTIVE_PLAYER_SPECIALIZATION_CHANGED", "CHARACTER_POINTS_CHANGED" }) do
+    pcall(T.events.RegisterEvent, T.events, event)
 end
 T.events:SetScript("OnEvent", function(_, event)
+    if event == "TRAIT_CONFIG_UPDATED" or event == "PLAYER_TALENT_UPDATE"
+        or event == "ACTIVE_PLAYER_SPECIALIZATION_CHANGED" or event == "CHARACTER_POINTS_CHANGED" then
+        T.improvedTrackingRank = nil
+        return
+    end
     if event == "PLAYER_LOGIN" then
         T.ApplyBinding()
         T.PrepareButton()
@@ -220,7 +327,40 @@ T.events:SetScript("OnEvent", function(_, event)
         if T.bindingPending then T.ApplyBinding() end
         T.PrepareButton()
     elseif event == "PLAYER_TARGET_CHANGED" then
+        T.targetType = nil
+        T.target = {}
+        T.ReadTargetType()
+        T.ReadTargetState()
         T.PrepareButton()
         T.CheckAndWarn()
     end
 end)
+
+local function Describe(value)
+    if HunterHunterForeverUI and HunterHunterForeverUI.IsSecret(value) then
+        return "secret"
+    end
+    return tostring(value)
+end
+
+SLASH_HUNTERHUNTERTRACKING1 = "/hhpistage"
+SLASH_HUNTERHUNTERTRACKING2 = "/hhtracking"
+SlashCmdList.HUNTERHUNTERTRACKING = function()
+    local _, typeID = UnitCreatureType("target")
+    local wanted = T.GetWantedSpell("target")
+    local active = T.GetActiveTrackingSpellID()
+    print("|cffffd200HunterHunter - pistage|r")
+    print("option:", Describe(HunterHunterForeverDB and HunterHunterForeverDB.trackingWarning),
+        "talent:", Describe(T.HasImprovedTracking()), "rang:", Describe(T.improvedTrackingRank),
+        "source:", Describe(T.talentSource), "sort:", Describe(T.improvedTrackingSpellID),
+        "combat:", Describe(T.inCombat), "InCombatLockdown:", Describe(InCombatLockdown()))
+    print("cible:", Describe(UnitExists("target")), "attaquable:", Describe(UnitCanAttack("player", "target")),
+        "type:", Describe(typeID), "type retenu:", Describe(T.targetType))
+    print("pistage voulu:", Describe(wanted), wanted and (T.GetSpellName(wanted) or "?") or "",
+        "connu:", Describe(wanted and T.IsKnown(wanted)))
+    print("pistage actif:", Describe(active),
+        "API:", (C_Minimap and C_Minimap.GetTrackingInfo) and "C_Minimap" or (GetTrackingTexture and "GetTrackingTexture") or "aucune")
+    print("dernière vérification:", Describe(T.lastCheck))
+    print("touche:", Describe(HunterHunterForeverDB and HunterHunterForeverDB.trackingKey),
+        "sort de la touche:", Describe(T.button:GetAttribute("spell")))
+end
