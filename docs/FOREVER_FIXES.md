@@ -1,8 +1,8 @@
 # HunterHunter Forever — WoW Forever fixes, EllesmereUI compatibility and French localization
 
-This document describes the changes made to HunterHunter Forever 0.1.2 (original author: sleepyheeaad, MIT license) so that it works correctly on the WoW Forever client (interface 16001), in particular with a French client.
+This document describes the changes made to HunterHunter Forever 0.1.2 (original author: sleepyheeaad, MIT license; original project: [HunterHunter on CurseForge](https://www.curseforge.com/wow/addons/hunterhunter)) so that it works correctly on the WoW Forever client (interface 16001), in particular with a French client.
 
-Modified files: `HunterHunter.lua`, `Ammunition.lua`, `Localization.lua`, `HunterHunterForever.toc`. No other addon file was changed.
+Modified files: `HunterHunter.lua`, `Ammunition.lua`, `Localization.lua`, `ForeverUICompat.lua`, `HunterHunterForever.toc`. No other addon file was changed.
 
 ## 1. APIs removed or moved in the Forever client
 
@@ -31,9 +31,30 @@ Sample values observed in game on a French client:
 
 Pet API calls go through a `SafeCall(fn, ...)` helper that checks the function exists and runs it inside `pcall`.
 
+### Secret values
+
+In some contexts, the Forever client returns "secret values": the addon receives a value, but any comparison or arithmetic on it raises an error such as `attempt to compare … (a secret number value, while execution tainted by 'HunterHunterForever')`. Cases encountered: `UnitCreatureType("target")` (creature type ID) and `UnitRangedAttackPower("player")`.
+
+Fixes:
+
+- `HunterHunterForeverUI.IsSecret(value)` (`ForeverUICompat.lua`) uses `issecretvalue()` when the client provides it, otherwise a `pcall`-protected test;
+- `HunterHunterForeverUI.IsBeast()` treats a target with a secret type as "not a beast";
+- `ForeverCompat.Plain(...)` (`HunterHunter.lua`) replaces any secret value with `nil`. It is applied to every unit stat read in the pet and target windows (attack power, damage, armor, attack speed, spell bonus, primary stats, resistances, health, level, name, classification) and to `UnitCreatureFamily`. A secret value is displayed as `-`.
+
+Preventive guards, added based on the [WoW Forever addon API cheatsheet](https://wowforeverguides.com/addons/api-cheatsheet) (WoW Forever Guides) for cases that have not caused an error yet:
+
+- **Secret booleans.** A secret boolean cannot be tested (`if`, `and`, `or`, `not`), and `UnitExists` is one of the affected functions. `ForeverCompat.Flag(value, whenSecret)` returns a safe value when the boolean is secret: no target for `UnitExists`, target treated as a player for `UnitIsPlayer` and `UnitPlayerControlled`, different units for `UnitIsUnit`. In that case the target window does not open instead of raising an error.
+- **Auras in combat.** Aura data cannot be read in combat; the ID compared by `TargetHasBeastLore` goes through `ForeverCompat.Plain`.
+- **Spellcast events.** `castGUID` and `spellID` from `UNIT_SPELLCAST_*` events (Tame Beast detection, spell 1515) go through `ForeverCompat.Plain`. Guidelime fixed the same issue on `UNIT_SPELLCAST_SUCCEEDED` in its 6.000 release.
+- **GUIDs.** `UnitGUID` reads go through `ForeverCompat.Plain` before the string is split.
+
+### Ability descriptions
+
+`GetAbilityDescription` uses `C_Spell.GetSpellDescription` when the old `GetSpellDescription` global is missing. Descriptions then come from the client, in its language, instead of the English text bundled with the addon.
+
 ## 2. Bugs unrelated to Forever
 
-**SavedVariables initialization order.** `InitializeAddon()` is called explicitly at the end of `HunterHunter.lua`, i.e. before WoW loads the SavedVariables. Loading then replaces `HunterHunterForeverDB` with the saved table, and initialization is not run again (`RunOnce`). An incomplete save, for example one written during a session where the addon crashed while loading, left `petOrigins` as `nil` and caused an error when hovering the pet. Fix: the `petOrigins` and `hunterPetAbilities` sub-tables are recreated on `ADDON_LOADED`, and `GetPetClassifications` tolerates their absence.
+**SavedVariables initialization order.** `InitializeAddon()` is called explicitly at the end of `HunterHunter.lua`, i.e. before WoW loads the SavedVariables (the client runs the addon's files, then loads its SavedVariables, then fires `ADDON_LOADED`; see the [API cheatsheet](https://wowforeverguides.com/addons/api-cheatsheet#savedvariables-load-order-and-the-betas-restore-bug)). Loading then replaces `HunterHunterForeverDB` with the saved table, and initialization is not run again (`RunOnce`). An incomplete save, for example one written during a session where the addon crashed while loading, left `petOrigins` as `nil` and caused an error when hovering the pet. Fix: the `petOrigins` and `hunterPetAbilities` sub-tables are recreated on `ADDON_LOADED`, and `GetPetClassifications` tolerates their absence.
 
 **Uninitialized experience variables.** `currentXP` and `currentXPMax` stayed `nil` when `UpdateDisplay` returned before reading them, causing a comparison error in `ShowPetInfo`. They are now initialized to 0.
 
@@ -49,6 +70,8 @@ Pet API calls go through a `SafeCall(fn, ...)` helper that checks the function e
 - **clicking** the frame or the bars pins the window as before; it then only closes with a click in the world or Escape.
 
 `ForeverCompat.RefreshPetAnchor()` now receives two separate handlers, one for hover and one for click, also applied to the EllesmereUI pet frame. The "Pet" help text was updated in all three languages.
+
+**"Do not show the windows in combat" option.** New checkbox on the Options page (`HunterHunterForeverDB.hideInCombat`, off by default). When checked, `ShowPetInfo` and `ShowTargetInfo` do not open while `InCombatLockdown()` is true, and windows that are already open close on the `PLAYER_REGEN_DISABLED` event. The Options page grows from 430 to 480 pixels to fit the new row.
 
 ## 3. EllesmereUI compatibility
 
@@ -94,7 +117,13 @@ Other adjustments: French food names in `FOOD_KEYS`, detection of the "Vous avez
 - Creature names in the catalog: shown in English in French mode.
 - Origin of pets tamed before the addon was installed: unknown.
 
-## 7. Diagnostic commands
+## 7. References
+
+- [WoW Forever addon API cheatsheet](https://wowforeverguides.com/addons/api-cheatsheet) (WoW Forever Guides): removed globals, secret values, SavedVariables load order, Forever detection.
+- [Secret Values](https://warcraft.wiki.gg/wiki/Secret_Values) (Warcraft Wiki).
+- [Patch 12.0.0/API changes](https://warcraft.wiki.gg/wiki/Patch_12.0.0/API_changes) (Warcraft Wiki).
+
+## 8. Diagnostic commands
 
 With the pet summoned, in chat:
 

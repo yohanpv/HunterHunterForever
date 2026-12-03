@@ -1,8 +1,8 @@
 # HunterHunter Forever — correctifs WoW Forever, compatibilité EllesmereUI et localisation française
 
-Ce document décrit les modifications apportées à HunterHunter Forever 0.1.2 (auteur d'origine : sleepyheeaad, licence MIT) pour le faire fonctionner correctement sur le client WoW Forever (interface 16001), en particulier avec un client français.
+Ce document décrit les modifications apportées à HunterHunter Forever 0.1.2 (auteur d'origine : sleepyheeaad, licence MIT ; projet d'origine : [HunterHunter sur CurseForge](https://www.curseforge.com/wow/addons/hunterhunter)) pour le faire fonctionner correctement sur le client WoW Forever (interface 16001), en particulier avec un client français.
 
-Fichiers modifiés : `HunterHunter.lua`, `Ammunition.lua`, `Localization.lua`, `HunterHunterForever.toc`. Aucun autre fichier de l'addon n'a été touché.
+Fichiers modifiés : `HunterHunter.lua`, `Ammunition.lua`, `Localization.lua`, `ForeverUICompat.lua`, `HunterHunterForever.toc`. Aucun autre fichier de l'addon n'a été touché.
 
 ## 1. API supprimées ou déplacées dans le client Forever
 
@@ -31,9 +31,30 @@ Exemples de valeurs relevées en jeu sur un client français :
 
 Les appels aux API de familier passent par une fonction `SafeCall(fn, ...)` qui vérifie l'existence de la fonction et l'exécute dans un `pcall`.
 
+### Valeurs secrètes
+
+Dans certains contextes, le client Forever renvoie des « valeurs secrètes » : l'addon reçoit une valeur, mais toute comparaison ou opération arithmétique sur celle-ci provoque une erreur du type `attempt to compare … (a secret number value, while execution tainted by 'HunterHunterForever')`. Cas rencontrés : `UnitCreatureType("target")` (identifiant du type de créature) et `UnitRangedAttackPower("player")`.
+
+Correctifs :
+
+- `HunterHunterForeverUI.IsSecret(value)` (`ForeverUICompat.lua`) utilise `issecretvalue()` si le client la fournit, sinon un test protégé par `pcall` ;
+- `HunterHunterForeverUI.IsBeast()` considère une cible au type secret comme « pas une bête » ;
+- `ForeverCompat.Plain(...)` (`HunterHunter.lua`) remplace par `nil` toute valeur secrète. Elle est appliquée à toutes les lectures de statistiques d'unité des fiches familier et cible (puissance d'attaque, dégâts, armure, vitesse d'attaque, bonus aux sorts, statistiques primaires, résistances, vie, niveau, nom, classification) et à `UnitCreatureFamily`. Une valeur secrète s'affiche `-`.
+
+Protections préventives, ajoutées d'après l'[aide-mémoire de l'API WoW Forever](https://wowforeverguides.com/fr/addons/api-cheatsheet) (WoW Forever Guides) pour des cas qui n'ont pas encore provoqué d'erreur :
+
+- **Booléens secrets.** Un booléen secret ne peut pas être testé (`if`, `and`, `or`, `not`), et `UnitExists` fait partie des fonctions concernées. `ForeverCompat.Flag(value, whenSecret)` renvoie une valeur prudente quand le booléen est secret : cible absente pour `UnitExists`, cible considérée comme un joueur pour `UnitIsPlayer` et `UnitPlayerControlled`, unités différentes pour `UnitIsUnit`. Le cas échéant, la fiche cible ne s'ouvre pas au lieu de provoquer une erreur.
+- **Auras en combat.** Les données d'aura ne sont pas lisibles en combat ; l'identifiant comparé par `TargetHasBeastLore` passe par `ForeverCompat.Plain`.
+- **Événements de sort.** `castGUID` et `spellID` des événements `UNIT_SPELLCAST_*` (détection de Dressage des bêtes, sort 1515) passent par `ForeverCompat.Plain`. Guidelime a corrigé le même problème sur `UNIT_SPELLCAST_SUCCEEDED` dans sa version 6.000.
+- **GUID.** Les lectures de `UnitGUID` passent par `ForeverCompat.Plain` avant le découpage de la chaîne.
+
+### Descriptions des techniques
+
+`GetAbilityDescription` utilise `C_Spell.GetSpellDescription` quand l'ancien global `GetSpellDescription` est absent. Les descriptions viennent alors du client, donc dans sa langue, au lieu du texte anglais intégré à l'addon.
+
 ## 2. Bugs indépendants de Forever
 
-**Ordre d'initialisation des SavedVariables.** `InitializeAddon()` est appelée explicitement à la fin de `HunterHunter.lua`, donc avant que WoW ne charge les SavedVariables. Le chargement remplace ensuite `HunterHunterForeverDB` par la sauvegarde, et l'initialisation n'est pas refaite (`RunOnce`). Une sauvegarde incomplète, par exemple écrite lors d'une session où l'addon plantait au chargement, laissait `petOrigins` à `nil` et provoquait une erreur au survol du familier. Correctif : les sous-tables `petOrigins` et `hunterPetAbilities` sont recréées à `ADDON_LOADED`, et `GetPetClassifications` tolère leur absence.
+**Ordre d'initialisation des SavedVariables.** `InitializeAddon()` est appelée explicitement à la fin de `HunterHunter.lua`, donc avant que WoW ne charge les SavedVariables (le client exécute les fichiers de l'addon, charge ensuite ses SavedVariables, puis déclenche `ADDON_LOADED` ; voir l'[aide-mémoire de l'API](https://wowforeverguides.com/fr/addons/api-cheatsheet#savedvariables-load-order-and-the-betas-restore-bug)). Le chargement remplace ensuite `HunterHunterForeverDB` par la sauvegarde, et l'initialisation n'est pas refaite (`RunOnce`). Une sauvegarde incomplète, par exemple écrite lors d'une session où l'addon plantait au chargement, laissait `petOrigins` à `nil` et provoquait une erreur au survol du familier. Correctif : les sous-tables `petOrigins` et `hunterPetAbilities` sont recréées à `ADDON_LOADED`, et `GetPetClassifications` tolère leur absence.
 
 **Variables d'expérience non initialisées.** `currentXP` et `currentXPMax` restaient à `nil` si `UpdateDisplay` s'interrompait avant de les lire, d'où une erreur de comparaison dans `ShowPetInfo`. Elles sont désormais initialisées à 0.
 
@@ -49,6 +70,8 @@ Les appels aux API de familier passent par une fonction `SafeCall(fn, ...)` qui 
 - **clic** sur le cadre ou les barres : la fiche est épinglée comme auparavant, et ne se ferme qu'avec un clic dans le monde ou Échap.
 
 `ForeverCompat.RefreshPetAnchor()` reçoit désormais deux gestionnaires distincts, un pour le survol et un pour le clic, appliqués aussi au cadre de familier d'EllesmereUI. Le texte d'aide « Familier » a été mis à jour dans les trois langues.
+
+**Option « Ne pas afficher les fenêtres en combat ».** Nouvelle case à cocher dans la page Options (`HunterHunterForeverDB.hideInCombat`, désactivée par défaut). Quand elle est cochée, `ShowPetInfo` et `ShowTargetInfo` ne s'ouvrent pas tant que `InCombatLockdown()` est vrai, et les fenêtres déjà ouvertes se ferment à l'événement `PLAYER_REGEN_DISABLED`. La page Options passe de 430 à 480 pixels de haut pour accueillir la nouvelle ligne.
 
 ## 3. Compatibilité EllesmereUI
 
@@ -94,7 +117,13 @@ Autres ajustements : noms de nourriture français dans `FOOD_KEYS`, détection d
 - Noms de créatures du catalogue : affichés en anglais en mode français.
 - Origine des familiers apprivoisés avant l'installation de l'addon : inconnue.
 
-## 7. Commandes de diagnostic
+## 7. Références
+
+- [Aide-mémoire de l'API d'addon WoW Forever](https://wowforeverguides.com/fr/addons/api-cheatsheet) (WoW Forever Guides) : globaux supprimés, valeurs secrètes, ordre de chargement des SavedVariables, détection de Forever.
+- [Secret Values](https://warcraft.wiki.gg/wiki/Secret_Values) (Warcraft Wiki).
+- [Patch 12.0.0/API changes](https://warcraft.wiki.gg/wiki/Patch_12.0.0/API_changes) (Warcraft Wiki).
+
+## 8. Commandes de diagnostic
 
 Familier invoqué, dans le chat :
 

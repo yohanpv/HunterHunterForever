@@ -103,6 +103,10 @@ function ForeverCompat.Flag(value, whenSecret)
     end
     return value
 end
+-- Option: do not show the pet and wild beast windows while in combat.
+function ForeverCompat.HideForCombat()
+    return HunterHunterForeverDB ~= nil and HunterHunterForeverDB.hideInCombat == true and InCombatLockdown() or false
+end
 function ForeverCompat.UnitCreatureFamily(unit)
     local family = ForeverCompat.Plain(UnitCreatureFamily(unit))
     return family and ForeverCompat.families[family] or family
@@ -1120,7 +1124,7 @@ local pageButtons = {}
 local selectedPage = "overview"
 
 local function SelectSettingsPage(pageKey)
-    settingsFrame:SetHeight(pageKey == "abilityLibrary" and 510 or 430)
+    settingsFrame:SetHeight(pageKey == "abilityLibrary" and 510 or pageKey == "settings" and 480 or 430)
     selectedPage = pageKey
     for _, key in ipairs(pageKeys) do
         pages[key]:SetShown(key == pageKey)
@@ -1457,6 +1461,13 @@ optionsUI.petBarsText:SetPoint("LEFT", optionsUI.petBarsButton, "RIGHT", 2, 0)
 optionsUI.petBarsText:SetWidth(300)
 optionsUI.petBarsText:SetJustifyH("LEFT")
 
+optionsUI.hideInCombatButton = CreateFrame("CheckButton", nil, pages.settings, "UICheckButtonTemplate")
+optionsUI.hideInCombatButton:SetPoint("TOPLEFT", optionsUI.petBarsButton, "BOTTOMLEFT", 0, -14)
+optionsUI.hideInCombatText = pages.settings:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+optionsUI.hideInCombatText:SetPoint("LEFT", optionsUI.hideInCombatButton, "RIGHT", 2, 0)
+optionsUI.hideInCombatText:SetWidth(360)
+optionsUI.hideInCombatText:SetJustifyH("LEFT")
+
 local languageUI = {}
 languageUI.label = pages.language:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 languageUI.label:SetPoint("TOPLEFT", 24, -28)
@@ -1645,6 +1656,10 @@ optionsUI.petBarsButton:SetScript("OnClick", function(self)
     HunterHunterForeverDB = HunterHunterForeverDB or {}
     HunterHunterForeverDB.petProgressBars = self:GetChecked() and true or false
     if UpdateDisplay then UpdateDisplay() end
+end)
+optionsUI.hideInCombatButton:SetScript("OnClick", function(self)
+    HunterHunterForeverDB = HunterHunterForeverDB or {}
+    HunterHunterForeverDB.hideInCombat = self:GetChecked() and true or false
 end)
 settingsButton:SetScript("OnClick", function()
     HunterHunterForeverDB = HunterHunterForeverDB or {}
@@ -2222,6 +2237,10 @@ local function UpdateAbilities(family)
 end
 
 ShowPetInfo = function(self)
+    if ForeverCompat.HideForCombat() then
+        petInfo:Hide()
+        return
+    end
     if not UnitExists("pet") then
         return
     end
@@ -2855,6 +2874,10 @@ end
 
 local targetModelGUID
 local function ShowTargetInfo()
+    if ForeverCompat.HideForCombat() then
+        targetInfo:Hide()
+        return
+    end
     local creatureType, creatureTypeID = UnitCreatureType("target")
     if not ForeverCompat.Flag(UnitExists("target"), false) or not HunterHunterForeverUI.IsBeast(creatureType, creatureTypeID, _G.BEAST) or ForeverCompat.Flag(UnitIsPlayer("target"), true) or ForeverCompat.Flag(UnitPlayerControlled("target"), true) then
         targetInfo:Hide()
@@ -3126,6 +3149,7 @@ RefreshLocalizedUI = function()
     optionsUI.onboardingText:SetText(L("onboardingPulse"))
     optionsUI.learnedAlertText:SetText(L("learnedAbilityAlert"))
     optionsUI.petBarsText:SetText(L("petProgressBars"))
+    optionsUI.hideInCombatText:SetText(L("hideInCombat"))
     languageUI.germanButton:SetChecked(GetLanguage() == "deDE")
     languageUI.englishButton:SetChecked(GetLanguage() == "enUS")
     languageUI.frenchButton:SetChecked(GetLanguage() == "frFR")
@@ -3137,6 +3161,7 @@ RefreshLocalizedUI = function()
     optionsUI.onboardingButton:SetChecked(not HunterHunterForeverDB or HunterHunterForeverDB.onboardingPulse ~= false)
     optionsUI.learnedAlertButton:SetChecked(not HunterHunterForeverDB or HunterHunterForeverDB.learnedAbilityAlert ~= false)
     optionsUI.petBarsButton:SetChecked(not HunterHunterForeverDB or HunterHunterForeverDB.petProgressBars ~= false)
+    optionsUI.hideInCombatButton:SetChecked(HunterHunterForeverDB ~= nil and HunterHunterForeverDB.hideInCombat == true)
 
     for index, stat in ipairs(primaryStatLabels) do primaryStatLabelTexts[index]:SetText(L(stat.key)) end
     for index, stat in ipairs(combatStatLabels) do combatStatLabelTexts[index]:SetText(L(stat.key)) end
@@ -3156,6 +3181,16 @@ RefreshLocalizedUI = function()
     if petInfo:IsShown() and UnitExists("pet") then ShowPetInfo(frame) end
     if targetInfo:IsShown() and ForeverCompat.Flag(UnitExists("target"), false) then ShowTargetInfo() end
 end
+
+-- Close the windows as soon as combat starts when the option is on.
+ForeverCompat.combatEvents = CreateFrame("Frame")
+ForeverCompat.combatEvents:RegisterEvent("PLAYER_REGEN_DISABLED")
+ForeverCompat.combatEvents:SetScript("OnEvent", function()
+    if HunterHunterForeverDB and HunterHunterForeverDB.hideInCombat then
+        petInfo:Hide()
+        targetInfo:Hide()
+    end
+end)
 
 local abilityLearningEvents = CreateFrame("Frame")
 local trainingScanElapsed = 0

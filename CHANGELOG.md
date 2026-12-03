@@ -8,7 +8,11 @@
 - Initialisation des SavedVariables corrigée (`petOrigins` manquant)
 - Fiche « bête sauvage » masquée pour les familiers de joueurs
 - Fiches familier et cible contraintes à l'écran
+- Valeurs secrètes du client Forever : plus d'erreur, affichage `-` à la place
+- Protections préventives : booléens secrets, auras en combat, événements de sort, GUID
+- Descriptions des techniques reprises du client via `C_Spell.GetSpellDescription`
 - Compatibilité EllesmereUI (`EllesmereUIUnitFrames_Pet`)
+- Nouvelle option : ne pas afficher les fenêtres du familier et des bêtes sauvages en combat
 - Fiche du familier : affichée au survol et refermée quand la souris quitte le cadre, les barres et la fiche ; épinglée au clic
 - Localisation française complète
 - Détails : `docs/CORRECTIFS_FOREVER_FR.md` (anglais : `docs/FOREVER_FIXES.md`)
