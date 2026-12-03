@@ -137,6 +137,8 @@ local function L(key)
     return locale[key] or HunterHunterLocale.enUS[key] or key
 end
 
+if HunterHunterTracking then HunterHunterTracking.localize = L end
+
 local _, playerClass = UnitClass("player")
 if playerClass ~= "HUNTER" then
     return
@@ -1124,7 +1126,7 @@ local pageButtons = {}
 local selectedPage = "overview"
 
 local function SelectSettingsPage(pageKey)
-    settingsFrame:SetHeight(pageKey == "abilityLibrary" and 510 or pageKey == "settings" and 480 or 430)
+    settingsFrame:SetHeight(pageKey == "abilityLibrary" and 510 or pageKey == "settings" and 560 or 430)
     selectedPage = pageKey
     for _, key in ipairs(pageKeys) do
         pages[key]:SetShown(key == pageKey)
@@ -1468,6 +1470,27 @@ optionsUI.hideInCombatText:SetPoint("LEFT", optionsUI.hideInCombatButton, "RIGHT
 optionsUI.hideInCombatText:SetWidth(360)
 optionsUI.hideInCombatText:SetJustifyH("LEFT")
 
+-- Tracking warning (requires Improved Tracking) and key binding for the matching tracking spell.
+optionsUI.trackingWarningButton = CreateFrame("CheckButton", nil, pages.settings, "UICheckButtonTemplate")
+optionsUI.trackingWarningButton:SetPoint("TOPLEFT", optionsUI.hideInCombatButton, "BOTTOMLEFT", 0, -14)
+optionsUI.trackingWarningText = pages.settings:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+optionsUI.trackingWarningText:SetPoint("LEFT", optionsUI.trackingWarningButton, "RIGHT", 2, 0)
+optionsUI.trackingWarningText:SetWidth(360)
+optionsUI.trackingWarningText:SetJustifyH("LEFT")
+optionsUI.trackingTalentText = pages.settings:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+optionsUI.trackingTalentText:SetPoint("TOPLEFT", optionsUI.trackingWarningText, "BOTTOMLEFT", 0, -2)
+optionsUI.trackingTalentText:SetWidth(360)
+optionsUI.trackingTalentText:SetJustifyH("LEFT")
+
+optionsUI.trackingKeyLabel = pages.settings:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+optionsUI.trackingKeyLabel:SetPoint("TOPLEFT", optionsUI.trackingWarningButton, "BOTTOMLEFT", 6, -24)
+optionsUI.trackingKeyButton = CreateFrame("Button", nil, pages.settings, "UIPanelButtonTemplate")
+optionsUI.trackingKeyButton:SetSize(140, 22)
+optionsUI.trackingKeyButton:SetPoint("LEFT", optionsUI.trackingKeyLabel, "RIGHT", 10, 0)
+optionsUI.trackingKeyButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+optionsUI.trackingKeyHelp = pages.settings:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+optionsUI.trackingKeyHelp:SetPoint("LEFT", optionsUI.trackingKeyButton, "RIGHT", 10, 0)
+
 local languageUI = {}
 languageUI.label = pages.language:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 languageUI.label:SetPoint("TOPLEFT", 24, -28)
@@ -1660,6 +1683,57 @@ end)
 optionsUI.hideInCombatButton:SetScript("OnClick", function(self)
     HunterHunterForeverDB = HunterHunterForeverDB or {}
     HunterHunterForeverDB.hideInCombat = self:GetChecked() and true or false
+end)
+optionsUI.RefreshTracking = function()
+    local tracking = HunterHunterTracking
+    local hasTalent = tracking and tracking.HasImprovedTracking()
+    optionsUI.trackingWarningButton:SetEnabled(hasTalent == true)
+    optionsUI.trackingWarningButton:SetChecked(hasTalent == true and HunterHunterForeverDB ~= nil and HunterHunterForeverDB.trackingWarning == true)
+    optionsUI.trackingTalentText:SetText(hasTalent == true and "" or L("trackingTalentRequired"))
+    local key = HunterHunterForeverDB and HunterHunterForeverDB.trackingKey
+    if optionsUI.trackingKeyCapturing then
+        optionsUI.trackingKeyButton:SetText(L("trackingKeyPrompt"))
+    else
+        optionsUI.trackingKeyButton:SetText((tracking and tracking.KeyText(key)) or L("trackingKeyNone"))
+    end
+end
+optionsUI.trackingWarningButton:SetScript("OnClick", function(self)
+    HunterHunterForeverDB = HunterHunterForeverDB or {}
+    HunterHunterForeverDB.trackingWarning = self:GetChecked() and true or false
+end)
+optionsUI.StopKeyCapture = function()
+    optionsUI.trackingKeyCapturing = false
+    optionsUI.trackingKeyButton:EnableKeyboard(false)
+    optionsUI.RefreshTracking()
+end
+optionsUI.trackingKeyButton:SetScript("OnClick", function(self, mouseButton)
+    HunterHunterForeverDB = HunterHunterForeverDB or {}
+    if mouseButton == "RightButton" then
+        HunterHunterForeverDB.trackingKey = nil
+        if HunterHunterTracking then HunterHunterTracking.ApplyBinding() end
+        optionsUI.StopKeyCapture()
+        return
+    end
+    optionsUI.trackingKeyCapturing = true
+    self:EnableKeyboard(true)
+    optionsUI.RefreshTracking()
+end)
+optionsUI.trackingKeyButton:SetScript("OnKeyDown", function(self, key)
+    if not optionsUI.trackingKeyCapturing then return end
+    if key == "ESCAPE" then
+        optionsUI.StopKeyCapture()
+        return
+    end
+    if key == "LSHIFT" or key == "RSHIFT" or key == "LCTRL" or key == "RCTRL" or key == "LALT" or key == "RALT" then
+        return
+    end
+    local prefix = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "") .. (IsShiftKeyDown() and "SHIFT-" or "")
+    HunterHunterForeverDB.trackingKey = prefix .. key
+    if HunterHunterTracking then HunterHunterTracking.ApplyBinding() end
+    optionsUI.StopKeyCapture()
+end)
+optionsUI.trackingKeyButton:SetScript("OnHide", function()
+    if optionsUI.trackingKeyCapturing then optionsUI.StopKeyCapture() end
 end)
 settingsButton:SetScript("OnClick", function()
     HunterHunterForeverDB = HunterHunterForeverDB or {}
@@ -3150,6 +3224,9 @@ RefreshLocalizedUI = function()
     optionsUI.learnedAlertText:SetText(L("learnedAbilityAlert"))
     optionsUI.petBarsText:SetText(L("petProgressBars"))
     optionsUI.hideInCombatText:SetText(L("hideInCombat"))
+    optionsUI.trackingWarningText:SetText(L("trackingWarningOption"))
+    optionsUI.trackingKeyLabel:SetText(L("trackingKey"))
+    optionsUI.trackingKeyHelp:SetText(L("trackingKeyHelp"))
     languageUI.germanButton:SetChecked(GetLanguage() == "deDE")
     languageUI.englishButton:SetChecked(GetLanguage() == "enUS")
     languageUI.frenchButton:SetChecked(GetLanguage() == "frFR")
@@ -3162,6 +3239,7 @@ RefreshLocalizedUI = function()
     optionsUI.learnedAlertButton:SetChecked(not HunterHunterForeverDB or HunterHunterForeverDB.learnedAbilityAlert ~= false)
     optionsUI.petBarsButton:SetChecked(not HunterHunterForeverDB or HunterHunterForeverDB.petProgressBars ~= false)
     optionsUI.hideInCombatButton:SetChecked(HunterHunterForeverDB ~= nil and HunterHunterForeverDB.hideInCombat == true)
+    optionsUI.RefreshTracking()
 
     for index, stat in ipairs(primaryStatLabels) do primaryStatLabelTexts[index]:SetText(L(stat.key)) end
     for index, stat in ipairs(combatStatLabels) do combatStatLabelTexts[index]:SetText(L(stat.key)) end

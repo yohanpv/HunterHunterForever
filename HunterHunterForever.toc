@@ -29,4 +29,5 @@ MapPins.lua
 MapPins.xml
 OnboardingState.lua
 TooltipAbilityParser.lua
+Tracking.lua
 HunterHunter.lua
