@@ -213,6 +213,39 @@ T.button = CreateFrame("Button", "HunterHunterTrackingButton", UIParent, "Secure
 T.button:SetAttribute("type", "spell")
 T.button:RegisterForClicks((GetCVarBool and GetCVarBool("ActionButtonUseKeyDown")) and "AnyDown" or "AnyUp")
 
+-- WoW Forever: C_Minimap.SetTracking can switch hunter tracking from addon code, in combat too
+-- (tested in game). When available, the key drives an insecure button that picks the tracking
+-- for the current target at the moment of the key press. The secure button is the fallback.
+function T.CanSwitchDirectly()
+    return C_Minimap and C_Minimap.SetTracking and C_Minimap.GetNumTrackingTypes and C_Minimap.GetTrackingInfo and true or false
+end
+
+function T.SwitchToSpell(spellID)
+    for index = 1, C_Minimap.GetNumTrackingTypes() or 0 do
+        local first, _, _, _, _, sixth = C_Minimap.GetTrackingInfo(index)
+        local trackingSpellID = type(first) == "table" and first.spellID or sixth
+        if Plain(trackingSpellID) == spellID then
+            C_Minimap.SetTracking(index, true)
+            return true
+        end
+    end
+    return false
+end
+
+T.switchButton = CreateFrame("Button", "HunterHunterTrackingSwitch", UIParent)
+T.switchButton:RegisterForClicks("AnyDown", "AnyUp")
+T.switchButton:SetScript("OnClick", function(_, _, down)
+    -- Bindings send both the press and the release: act once, on the press.
+    if down == false then return end
+    local wanted = Plain(UnitExists("target")) and T.GetWantedSpell("target")
+    if not wanted then
+        T.lastSwitch = "no tracking for the target"
+        return
+    end
+    local ok, switched = pcall(T.SwitchToSpell, wanted)
+    T.lastSwitch = ok and (switched and ("switched to " .. wanted) or "tracking not found") or ("error: " .. tostring(switched))
+end)
+
 -- Prepares the button with the tracking spell for the current target (out of combat only).
 function T.PrepareButton()
     if InCombatLockdown() then
@@ -233,7 +266,8 @@ function T.ApplyBinding()
     ClearOverrideBindings(T.button)
     local key = HunterHunterForeverDB and HunterHunterForeverDB.trackingKey
     if key and key ~= "" then
-        SetOverrideBindingClick(T.button, true, key, "HunterHunterTrackingButton", "LeftButton")
+        local target = T.CanSwitchDirectly() and "HunterHunterTrackingSwitch" or "HunterHunterTrackingButton"
+        SetOverrideBindingClick(T.button, true, key, target, "LeftButton")
     end
     T.bindingPending = nil
 end
@@ -284,7 +318,14 @@ function T.DoCheckAndWarn()
     local text = T.localize("trackingWarning"):format(T.GetSpellName(wanted) or "?")
     local keyText = T.KeyText(HunterHunterForeverDB.trackingKey)
     if keyText then
-        text = text .. " (" .. T.localize("trackingKeyHint"):format(keyText) .. ")"
+        -- The key's spell can only be changed out of combat (protected action). If it was
+        -- prepared for another creature type, say so instead of pointing to the key.
+        local keySpell = Plain(T.button:GetAttribute("spell"))
+        if not T.CanSwitchDirectly() and InCombatLockdown() and keySpell ~= T.GetSpellName(wanted) then
+            text = text .. " (" .. T.localize("trackingKeyLocked") .. ")"
+        else
+            text = text .. " (" .. T.localize("trackingKeyHint"):format(keyText) .. ")"
+        end
     end
     local shown = false
     if RaidNotice_AddMessage and RaidWarningFrame then
@@ -362,5 +403,6 @@ SlashCmdList.HUNTERHUNTERTRACKING = function()
         "API:", (C_Minimap and C_Minimap.GetTrackingInfo) and "C_Minimap" or (GetTrackingTexture and "GetTrackingTexture") or "aucune")
     print("dernière vérification:", Describe(T.lastCheck))
     print("touche:", Describe(HunterHunterForeverDB and HunterHunterForeverDB.trackingKey),
-        "sort de la touche:", Describe(T.button:GetAttribute("spell")))
+        "mode:", T.CanSwitchDirectly() and "SetTracking" or "sort sécurisé",
+        "dernier appui:", Describe(T.lastSwitch))
 end
