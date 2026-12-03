@@ -73,6 +73,13 @@ Preventive guards, added based on the [WoW Forever addon API cheatsheet](https:/
 
 **"Do not show the windows in combat" option.** New checkbox on the Options page (`HunterHunterForeverDB.hideInCombat`, off by default). When checked, `ShowPetInfo` and `ShowTargetInfo` do not open while `InCombatLockdown()` is true, and windows that are already open close on the `PLAYER_REGEN_DISABLED` event. The Options page grows from 430 to 480 pixels to fit the new row.
 
+**Tracking warning and key binding.** New `Tracking.lua` file (loaded before `HunterHunter.lua`) and two settings on the Options page:
+
+- *Warn in combat when tracking does not match the target* (`HunterHunterForeverDB.trackingWarning`, off by default). Only available with at least one point in the Improved Tracking talent, detected through `GetTalentInfo` (English, French and German names). On entering combat and on every attackable target change in combat, the creature type (`UnitCreatureType`) is compared with the active tracking (`C_Minimap.GetTrackingInfo`, or `GetTrackingTexture` as a fallback). On a mismatch, and if the matching tracking is known, a message is shown (`RaidNotice_AddMessage`) with the raid warning sound, once per target and per combat.
+- *Key for the matching tracking* (`HunterHunterForeverDB.trackingKey`). Casting a spell is a protected action: the key is bound (`SetOverrideBindingClick`) to a secure button `HunterHunterTrackingButton` whose spell is prepared out of combat, on every target change. Secure attributes cannot change in combat, so the key casts the tracking prepared before combat. Click the setting button then press a key (with Shift, Ctrl, Alt) to set it, Escape to cancel, right-click to clear it.
+
+Type → spell mapping: beast 1494, dragonkin 19879, demon 19878, elemental 19880, giant 19882, undead 19884, humanoid 19883. A secret type or a type without tracking (critter, mechanical…) is ignored. The Options page grows to 560 pixels.
+
 ## 3. EllesmereUI compatibility
 
 EllesmereUI replaces Blizzard's unit frames and parents `PetFrame` to a hidden frame (`EllesmereUIUnitFrames_Hider`). The addon's bars, created as children of `PetFrame`, were therefore hidden, and the window could no longer be opened on hover.

@@ -12,6 +12,7 @@
 - Protections préventives : booléens secrets, auras en combat, événements de sort, GUID
 - Descriptions des techniques reprises du client via `C_Spell.GetSpellDescription`
 - Compatibilité EllesmereUI (`EllesmereUIUnitFrames_Pet`)
+- Nouvelle option : avertissement en combat si le pistage ne correspond pas à la cible (talent Pistage amélioré requis), avec raccourci clavier configurable pour lancer le bon pistage
 - Nouvelle option : ne pas afficher les fenêtres du familier et des bêtes sauvages en combat
 - Fiche du familier : affichée au survol et refermée quand la souris quitte le cadre, les barres et la fiche ; épinglée au clic
 - Localisation française complète

@@ -73,6 +73,13 @@ Protections préventives, ajoutées d'après l'[aide-mémoire de l'API WoW Forev
 
 **Option « Ne pas afficher les fenêtres en combat ».** Nouvelle case à cocher dans la page Options (`HunterHunterForeverDB.hideInCombat`, désactivée par défaut). Quand elle est cochée, `ShowPetInfo` et `ShowTargetInfo` ne s'ouvrent pas tant que `InCombatLockdown()` est vrai, et les fenêtres déjà ouvertes se ferment à l'événement `PLAYER_REGEN_DISABLED`. La page Options passe de 430 à 480 pixels de haut pour accueillir la nouvelle ligne.
 
+**Avertissement de pistage et raccourci clavier.** Nouveau fichier `Tracking.lua` (chargé avant `HunterHunter.lua`) et deux réglages dans la page Options :
+
+- *Avertir en combat quand le pistage ne correspond pas à la cible* (`HunterHunterForeverDB.trackingWarning`, désactivé par défaut). Disponible seulement avec au moins un point dans le talent Pistage amélioré, détecté via `GetTalentInfo` (noms anglais, français et allemand). En combat, à l'entrée en combat et à chaque changement de cible attaquable, le type de créature (`UnitCreatureType`) est comparé au pistage actif (`C_Minimap.GetTrackingInfo`, ou `GetTrackingTexture` en repli). En cas d'écart, et si le pistage adapté est connu, un message s'affiche (`RaidNotice_AddMessage`) avec un son d'alerte de raid, une seule fois par cible et par combat.
+- *Touche pour le bon pistage* (`HunterHunterForeverDB.trackingKey`). Lancer un sort est une action protégée : la touche est liée (`SetOverrideBindingClick`) à un bouton sécurisé `HunterHunterTrackingButton` dont le sort est préparé hors combat, à chaque changement de cible. En combat, les attributs sécurisés ne peuvent pas changer : la touche lance le pistage préparé avant le combat. Clic sur le bouton de réglage puis appui sur une touche (avec Maj, Ctrl, Alt) pour la définir, Échap pour annuler, clic droit pour l'effacer.
+
+Correspondance type → sort : bête 1494, draconien 19879, démon 19878, élémentaire 19880, géant 19882, mort-vivant 19884, humanoïde 19883. Un type secret ou sans pistage (bestiole, machine…) est ignoré. La page Options passe à 560 pixels de haut.
+
 ## 3. Compatibilité EllesmereUI
 
 EllesmereUI remplace les cadres d'unité Blizzard et range `PetFrame` dans un cadre invisible (`EllesmereUIUnitFrames_Hider`). Les barres de l'addon, créées comme enfants de `PetFrame`, étaient donc masquées, et la fiche ne pouvait plus s'ouvrir au survol.
