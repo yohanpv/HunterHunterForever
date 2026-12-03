@@ -1,6 +1,18 @@
 HunterHunterForeverUI = {}
 
+-- WoW Forever can return "secret values" (for example from UnitCreatureType):
+-- an addon can neither compare nor manipulate them without raising an error.
+function HunterHunterForeverUI.IsSecret(value)
+    if type(issecretvalue) == "function" then
+        return issecretvalue(value) and true or false
+    end
+    return not pcall(function() return value == value end)
+end
+
 function HunterHunterForeverUI.IsBeast(creatureType, creatureTypeID, localizedBeast)
+    if HunterHunterForeverUI.IsSecret(creatureTypeID) or HunterHunterForeverUI.IsSecret(creatureType) then
+        return false
+    end
     if creatureTypeID == 1 then return true end
     if type(creatureType) ~= "string" then return false end
     local value = creatureType:lower()

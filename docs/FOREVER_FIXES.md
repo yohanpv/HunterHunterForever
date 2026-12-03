@@ -41,6 +41,15 @@ Pet API calls go through a `SafeCall(fn, ...)` helper that checks the function e
 
 **Windows cut off at the bottom of the screen.** The pet and target windows open next to the cursor without checking the available space. `SetClampedToScreen(true)` was added.
 
+**Pet window opening and closing.** In the original version, both hovering and clicking called `PinPetInfo`, which pins the window, and the function bound to `OnLeave` was empty: the window only closed with a click in the world or the Escape key. New behavior:
+
+- **hovering** the pet frame or the bars shows the window without pinning it (`ForeverCompat.HoverPetInfo`);
+- it stays open while the mouse is over the pet frame, the bars or the window itself, so the settings button and the ability tooltips can be reached;
+- it closes 0.3 seconds after the mouse has left these three areas; this grace delay prevents the window from closing while moving from the frame to the window (`hhOutsideSince` field, reset when the window is hidden);
+- **clicking** the frame or the bars pins the window as before; it then only closes with a click in the world or Escape.
+
+`ForeverCompat.RefreshPetAnchor()` now receives two separate handlers, one for hover and one for click, also applied to the EllesmereUI pet frame. The "Pet" help text was updated in all three languages.
+
 ## 3. EllesmereUI compatibility
 
 EllesmereUI replaces Blizzard's unit frames and parents `PetFrame` to a hidden frame (`EllesmereUIUnitFrames_Hider`). The addon's bars, created as children of `PetFrame`, were therefore hidden, and the window could no longer be opened on hover.
@@ -49,7 +58,7 @@ Changes:
 
 - the experience and loyalty bars are parented to `UIParent` and only anchored below the active pet frame;
 - `ForeverCompat.GetPetAnchor()` returns `EllesmereUIUnitFrames_Pet` if it exists, otherwise `PetFrame`;
-- `ForeverCompat.RefreshPetAnchor()` is called on every `UpdateDisplay` refresh, which handles a frame created late; it installs the `OnEnter`, `OnLeave` and `OnMouseDown` hooks only once per frame;
+- `ForeverCompat.RefreshPetAnchor()` is called on every `UpdateDisplay` refresh, which handles a frame created late; it installs the `OnEnter` (hover), `OnLeave` and `OnMouseDown` (pin) hooks only once per frame;
 - the window's auto-close logic tests the mouse position against the active frame;
 - the bars are only shown while the active pet frame is visible.
 

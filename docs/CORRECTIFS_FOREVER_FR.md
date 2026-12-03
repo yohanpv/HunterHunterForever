@@ -41,6 +41,15 @@ Les appels aux API de familier passent par une fonction `SafeCall(fn, ...)` qui 
 
 **Fenêtres coupées en bas d'écran.** Les fiches familier et cible s'ouvrent près du curseur sans vérifier la place disponible. Ajout de `SetClampedToScreen(true)`.
 
+**Ouverture et fermeture de la fiche du familier.** Dans la version d'origine, survoler et cliquer appelaient tous deux `PinPetInfo`, qui épingle la fiche, et la fonction branchée sur `OnLeave` était vide : la fiche ne se fermait qu'avec un clic dans le monde ou la touche Échap. Nouveau comportement :
+
+- **survol** du cadre du familier ou des barres : la fiche s'affiche sans être épinglée (`ForeverCompat.HoverPetInfo`) ;
+- elle reste ouverte tant que la souris se trouve sur le cadre du familier, les barres ou la fiche elle-même, ce qui permet d'atteindre le bouton de paramétrage et les infobulles des techniques ;
+- elle se referme 0,3 seconde après que la souris a quitté ces trois zones ; ce délai de grâce évite une fermeture pendant le trajet entre le cadre et la fiche (champ `hhOutsideSince`, réinitialisé à la fermeture) ;
+- **clic** sur le cadre ou les barres : la fiche est épinglée comme auparavant, et ne se ferme qu'avec un clic dans le monde ou Échap.
+
+`ForeverCompat.RefreshPetAnchor()` reçoit désormais deux gestionnaires distincts, un pour le survol et un pour le clic, appliqués aussi au cadre de familier d'EllesmereUI. Le texte d'aide « Familier » a été mis à jour dans les trois langues.
+
 ## 3. Compatibilité EllesmereUI
 
 EllesmereUI remplace les cadres d'unité Blizzard et range `PetFrame` dans un cadre invisible (`EllesmereUIUnitFrames_Hider`). Les barres de l'addon, créées comme enfants de `PetFrame`, étaient donc masquées, et la fiche ne pouvait plus s'ouvrir au survol.
@@ -49,7 +58,7 @@ Modifications :
 
 - les barres d'expérience et de loyauté sont rattachées à `UIParent` et seulement positionnées sous le cadre de familier actif ;
 - `ForeverCompat.GetPetAnchor()` renvoie `EllesmereUIUnitFrames_Pet` s'il existe, sinon `PetFrame` ;
-- `ForeverCompat.RefreshPetAnchor()` est appelée à chaque rafraîchissement de `UpdateDisplay`, ce qui gère un cadre créé tardivement ; elle pose les hooks `OnEnter`, `OnLeave` et `OnMouseDown` une seule fois par cadre ;
+- `ForeverCompat.RefreshPetAnchor()` est appelée à chaque rafraîchissement de `UpdateDisplay`, ce qui gère un cadre créé tardivement ; elle pose les hooks `OnEnter` (survol), `OnLeave` et `OnMouseDown` (épinglage) une seule fois par cadre ;
 - la fermeture automatique de la fiche teste la position de la souris sur le cadre actif ;
 - les barres ne s'affichent que si le cadre de familier actif est visible.
 

@@ -231,7 +231,7 @@ function HunterHunterAmmunition.Initialize(getSettings, getWarningText, getStack
         end
     end
 
-    -- WoW Forever : ContainerFrame_Update n'existe plus sur les clients modernes.
+    -- WoW Forever: ContainerFrame_Update no longer exists on modern clients.
     if type(ContainerFrame_Update) == "function" then
         hooksecurefunc("ContainerFrame_Update", Update)
     else
